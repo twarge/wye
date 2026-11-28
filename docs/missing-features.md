@@ -142,7 +142,7 @@ Each item is marked:
 | --- | --- |
 | Submodules: open as a repository, initialize, update, fetch, synchronize, check out a revision | Done. Update clones and recurses into nested submodules; relative URLs resolve against the superproject's remote as git does. Opens in a new tab on macOS, in the same window on iOS. |
 | Add a submodule; move, rename, delete one; change its URL | Done. Add clones with progress and can be cancelled; removing deletes its folder and its repository in `.git/modules`, after confirming. |
-| Update submodules automatically after checkout and pull | Done. A setting (never, ask, always) covers checkout, pull, merge, rebase and reset. |
+| Update submodules automatically after checkout and pull | Done. On unless turned off in Settings: a checkout, pull, merge, rebase or reset updates the submodules whose recorded commit it changed, without asking. Turned off, they are left as they are. |
 | Show a submodule's change in a diff as the range of commits | Done. Up to 50 commits each way, when the submodule is cloned; status says new commits, modified or untracked content. |
 | Worktrees: add, open, move, lock, remove | Done. Also prune. On macOS a new worktree goes into a folder the user picks; on iOS into Documents. A worktree Wye was not given asks for its folder when opened. |
 

@@ -27,15 +27,12 @@ enum NestedOpening: Hashable {
     case worktree(String)
 }
 
-/// What submodule and worktree actions ask of the window: sheets, the
-/// question after an operation moved submodules, a folder to grant.
+/// What submodule and worktree actions ask of the window: sheets, one to
+/// open, a folder to grant.
 @MainActor
 @Observable
 final class NestedRequests {
     var sheet: NestedSheet?
-    /// Submodules whose recorded commit an operation changed, while the
-    /// window asks whether to update them.
-    var pendingUpdate: [String]?
     /// A submodule or worktree to open, taken by the window, which knows
     /// the library and how to open windows.
     var opening: NestedOpening?
@@ -139,49 +136,34 @@ extension RepositoryModel {
     }
 
     /// After a checkout, pull, merge, reset or the like: updates the
-    /// submodules whose recorded commit it changed, or asks first, as the
-    /// setting says. The one place those operations hand over to submodules.
+    /// submodules whose recorded commit it changed, without asking. With
+    /// the setting off they are left as they are, for the user to update.
+    /// The one place those operations hand over to submodules.
     func followRecordedSubmodules(from before: [String: OID?]?) async {
-        guard let before, SubmodulePreferences.autoUpdate != .off, let submodules = snapshot?.submodules else { return }
+        guard let before, SubmodulePreferences.updatesAutomatically(), let submodules = snapshot?.submodules else { return }
         let moved = submodules.filter { submodule in
             let recordedBefore = before[submodule.name] ?? nil
             return recordedBefore != submodule.recordedID
                 && [.differentCommit, .notCloned, .notInitialized].contains(submodule.status)
         }
         guard !moved.isEmpty else { return }
-        switch SubmodulePreferences.autoUpdate {
-        case .always:
-            await updateSubmodules(moved.map(\.name))
-        case .ask:
-            nested.pendingUpdate = moved.map(\.name)
-        case .off:
-            break
-        }
+        await updateSubmodules(moved.map(\.name))
     }
 }
 
-/// When submodules follow an operation that changes their recorded commit.
-enum SubmoduleUpdatePolicy: String, CaseIterable, Identifiable {
-    case off
-    case ask
-    case always
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .off: "Never"
-        case .ask: "Ask"
-        case .always: "Always"
-        }
-    }
-}
-
+/// Whether submodules follow an operation that changes the commits recorded
+/// for them.
 enum SubmodulePreferences {
+    /// Holds `off` or `always`: the words of the setting's first form, which
+    /// could also ask, so that a Never or an Always chosen then still holds.
+    /// Its Ask reads as on.
     static let autoUpdateKey = "submoduleAutoUpdate"
+    static let off = "off"
+    static let always = "always"
 
-    static var autoUpdate: SubmoduleUpdatePolicy {
-        UserDefaults.standard.string(forKey: autoUpdateKey).flatMap(SubmoduleUpdatePolicy.init(rawValue:)) ?? .ask
+    /// On unless turned off.
+    static func updatesAutomatically(defaults: UserDefaults = .standard) -> Bool {
+        defaults.string(forKey: autoUpdateKey) != off
     }
 }
 

@@ -10,7 +10,7 @@ struct RepositorySettingsSection: View {
     @AppStorage(BranchPreferences.staleMonthsKey) private var staleMonths = 3
     @AppStorage(BranchPreferences.autoArchiveMonthsKey) private var autoArchiveMonths = 0
     @AppStorage(SidebarPreferences.tagLimitKey) private var tagLimit = SidebarPreferences.defaultTagLimit
-    @AppStorage(SubmodulePreferences.autoUpdateKey) private var autoUpdate = SubmoduleUpdatePolicy.ask
+    @AppStorage(SubmodulePreferences.autoUpdateKey) private var submoduleUpdates = SubmodulePreferences.always
 
     var body: some View {
         Section("Repositories") {
@@ -36,11 +36,11 @@ struct RepositorySettingsSection: View {
             Stepper(value: $tagLimit, in: SidebarPreferences.tagLimitRange) {
                 LabeledContent("Tags in the Sidebar", value: SidebarPreferences.tagLimit(tagLimit).formatted())
             }
-            Picker("Update Submodules After Changes", selection: $autoUpdate) {
-                ForEach(SubmoduleUpdatePolicy.allCases) { policy in
-                    Text(policy.title).tag(policy)
-                }
-            }
+            Toggle("Update Submodules Automatically", isOn: Binding {
+                submoduleUpdates != SubmodulePreferences.off
+            } set: {
+                submoduleUpdates = $0 ? SubmodulePreferences.always : SubmodulePreferences.off
+            })
         }
     }
 

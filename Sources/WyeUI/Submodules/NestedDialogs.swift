@@ -41,20 +41,6 @@ private struct NestedDialogs: ViewModifier {
                     RemoveWorktreeSheet(model: model, name: name)
                 }
             }
-            .confirmationDialog(
-                updateTitle,
-                isPresented: Binding { nested.pendingUpdate != nil } set: { if !$0 { nested.pendingUpdate = nil } },
-                titleVisibility: .visible,
-                presenting: nested.pendingUpdate
-            ) { names in
-                Button("Update") {
-                    Task { await model.updateSubmodules(names) }
-                }
-                Button("Not Now", role: .cancel) {}
-            } message: { _ in
-                Text("The commits this repository records for them changed. Updating checks each out at its recorded commit. "
-                     + "Change when this happens in Settings.")
-            }
             .onChange(of: nested.opening) {
                 if let opening = nested.opening {
                     nested.opening = nil
@@ -77,11 +63,6 @@ private struct NestedDialogs: ViewModifier {
                     .fileDialogMessage(Text(grantMessage))
                     .fileDialogConfirmationLabel(Text("Open Worktree"))
             }
-    }
-
-    private var updateTitle: String {
-        let names = model.nested.pendingUpdate ?? []
-        return names.count == 1 ? "Update the Submodule “\(names[0])”?" : "Update \(names.count) Submodules?"
     }
 
     private var grantMessage: String {

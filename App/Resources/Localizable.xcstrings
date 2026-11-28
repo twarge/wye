@@ -2417,10 +2417,6 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Not Now" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
     "Not a refspec git can read" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -4145,7 +4141,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Update Submodules After Changes" : {
+    "Update Submodules Automatically" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
