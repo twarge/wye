@@ -132,6 +132,21 @@ extension RepositoryModel {
         }
     }
 
+    /// Moves a local branch forward to the branch it tracks, when it has no
+    /// commits of its own: what a pull that fast-forwards does, with nothing
+    /// fetched. The checked-out branch takes the working tree with it, so
+    /// local changes in the way are stashed as the setting says.
+    func fastForwardToUpstream(_ id: String) async {
+        let isCheckedOut = snapshot?.head.branchName == id
+        await perform(.fastForward(checkedOut: isCheckedOut)) { repository in
+            if isCheckedOut {
+                _ = try await self.withAutostash("Fast-Forward") { try $0.fastForwardToUpstream(id) }
+            } else {
+                try await repository.fastForwardToUpstream(id)
+            }
+        }
+    }
+
     func rebaseCurrent(onto reference: String) async {
         await runSequence(.rebase) { _ in try await self.withAutostash("Rebase") { try $0.rebase(onto: reference) } }
     }
@@ -182,5 +197,13 @@ extension RepositoryModel {
     /// The working copy is where conflicts are resolved.
     private func showConflicts() {
         selection = .workingCopy
+    }
+}
+
+extension UndoOperation {
+    /// A branch moved forward to the branch it tracks. Only the
+    /// checked-out branch takes the index and the working tree with it.
+    static func fastForward(checkedOut: Bool) -> UndoOperation {
+        UndoOperation(kind: .merge, title: "Fast-Forward", captures: checkedOut ? [.index, .workTree] : [])
     }
 }

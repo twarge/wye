@@ -2,9 +2,9 @@ import GitKit
 import SwiftUI
 
 /// The menu of a local branch in the sidebar, top to bottom: check it out,
-/// bring it into the current branch, pin it, push it, choose what it
-/// tracks, archive it, rename or delete it, start something from it, and
-/// the items every reference has.
+/// bring it into the current branch, pin it, move it forward to the branch
+/// it tracks or push it, choose what it tracks, archive it, rename or
+/// delete it, start something from it, and the items every reference has.
 struct BranchMenu: View {
     var model: RepositoryModel
     var branch: Branch
@@ -52,6 +52,15 @@ struct BranchMenu: View {
         }
 
         Section {
+            if let upstream = branch.upstream {
+                // Offered wherever there is an upstream, and dimmed unless
+                // the branch is only behind it.
+                Button("Fast-Forward to \(upstream.name)", systemImage: "forward") {
+                    Task { await model.fastForwardToUpstream(id) }
+                }
+                .disabled(upstream.behind == 0 || upstream.ahead > 0 || model.isBusy || branch.worktreePath != nil)
+                .help("Move this branch forward to the commits its upstream has, when it has none of its own. Nothing is fetched")
+            }
             if branch.upstream == nil {
                 Button("Publish…", systemImage: "icloud.and.arrow.up") {
                     model.remotes.sheet = .pushTo(branch: id)

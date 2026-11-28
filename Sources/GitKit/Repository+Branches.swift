@@ -117,6 +117,53 @@ extension Repository {
         return String(cString: git_reference_name(renamed))
     }
 
+    /// Moves a local branch, by its full reference name, forward to the
+    /// branch it tracks, when it has no commits of its own: what a pull that
+    /// fast-forwards does, with nothing fetched. The checked-out branch
+    /// takes the working tree with it; any other only moves. Returns the
+    /// commit it is at now, or `nil` when it already had every commit.
+    ///
+    /// Refused with `RemoteError.noUpstream` when it tracks nothing, with
+    /// `RemoteError.cannotFastForward` when it has commits of its own, and
+    /// when another worktree has it checked out.
+    @discardableResult
+    public func fastForwardToUpstream(_ name: String) throws -> OID? {
+        let branch = try localBranch(name)
+        defer { git_reference_free(branch) }
+        let branchName = String(cString: git_reference_shorthand(branch))
+        var upstream: OpaquePointer?
+        guard git_branch_upstream(&upstream, branch) == 0 else {
+            throw RemoteError.noUpstream(branch: branchName)
+        }
+        defer { git_reference_free(upstream) }
+        let upstreamReference = String(cString: git_reference_name(upstream))
+        let upstreamName = shortName(of: upstreamReference)
+
+        let ours = try commitID(ofReference: name), theirs = try commitID(ofReference: upstreamReference)
+        var ahead = 0, behind = 0
+        var local = ours.raw, other = theirs.raw
+        try check(git_graph_ahead_behind(&ahead, &behind, pointer, &local, &other))
+        guard behind > 0 else { return nil }
+        guard ahead == 0 else {
+            throw RemoteError.cannotFastForward(branch: branchName, onto: upstreamName)
+        }
+
+        // What git's own fast-forward writes in the reflog.
+        let log = "merge \(upstreamName): Fast-forward"
+        if git_branch_is_head(branch) == 1 {
+            // Through the merge, which takes the working tree along and
+            // refuses over local changes that are in the way.
+            _ = try merge(upstreamReference, mode: .fastForwardWhenPossible, message: nil, fastForwardLog: log)
+        } else {
+            try requireNotInOtherWorktree(name)
+            var moved: OpaquePointer?
+            var target = theirs.raw
+            try check(git_reference_set_target(&moved, branch, &target, log))
+            git_reference_free(moved)
+        }
+        return theirs
+    }
+
     /// How many commits on a local branch neither `HEAD` nor the branch's
     /// upstream contain: what deleting it would lose.
     public func unmergedCommitCount(of name: String, countingUpstream: Bool = true) throws -> Int {

@@ -1509,6 +1509,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Fast-Forward to %@" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Fetch" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -2114,6 +2118,10 @@
       "generatesSymbol" : false
     },
     "Move the commits after a chosen upstream onto this branch" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Move this branch forward to the commits its upstream has, when it has none of its own. Nothing is fetched" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
