@@ -6,6 +6,10 @@ import Observation
 enum SidebarItem: Hashable, Codable {
     case workingCopy
     case history
+    /// The stashes as a whole, which were a list of their own once: now
+    /// the newest of them, or the history when there is none. Saved
+    /// windows, View ▸ Stashes and quick open still name it. See
+    /// `RepositoryModel.selection`.
     case stashes
     /// Where `HEAD` or a branch has pointed.
     case reflog
@@ -13,29 +17,36 @@ enum SidebarItem: Hashable, Codable {
     case branch(String)
     case remoteBranch(String)
     case tag(String)
+    /// A stash, by its commit's hash: the stash keeps it while others come
+    /// and go around it, where its place in the list does not.
+    case stash(String)
     case submodule(String)
     case worktree(String)
     /// The pull requests (merge requests on GitLab) of the repository's hosting service.
     case pullRequests
 
-    /// The history this item lists, for the items that list one. A branch
-    /// or tag lists the full history, with the commit it points at selected
-    /// there.
+    /// The history this item lists, for the items that list one. A branch,
+    /// tag or stash lists the full history, with its commit selected there.
     var historyScope: HistoryScope? {
         switch self {
-        case .history, .branch, .remoteBranch, .tag: .allReferences
-        case .workingCopy, .stashes, .reflog, .submodule, .worktree, .pullRequests: nil
+        case .history, .stashes, .branch, .remoteBranch, .tag, .stash: .allReferences
+        case .workingCopy, .reflog, .submodule, .worktree, .pullRequests: nil
         }
     }
 
-    /// Whether this is a branch, remote branch or tag, which the history
-    /// shows as the commit it points at.
+    /// Whether this is a branch, remote branch, tag or stash, which the
+    /// history shows as the commit it points at.
     var isReference: Bool {
         switch self {
-        case .branch, .remoteBranch, .tag: true
+        case .branch, .remoteBranch, .tag, .stash: true
         default: false
         }
     }
+}
+
+extension Stash {
+    /// The stash as the sidebar selects it.
+    var sidebarItem: SidebarItem { .stash(id.hex) }
 }
 
 /// A reference name shown beside the commit it points at.
@@ -45,6 +56,8 @@ struct RefLabel: Identifiable, Hashable {
         case branch
         case tag
         case remote
+        /// A stash, on the commit that holds its changes.
+        case stash
     }
 
     var name: String
@@ -92,8 +105,13 @@ final class RepositoryModel: Identifiable {
 
     var selection: SidebarItem? = .history {
         didSet {
-            // Selecting a branch or tag again, from Quick Open or a link,
-            // goes back to its commit too.
+            // The stashes are in the history: asked for as a whole, the
+            // newest of them is what is shown.
+            if selection == .stashes {
+                selection = snapshot?.stashes.first?.sidebarItem ?? .history
+            }
+            // Selecting a branch, tag or stash again, from Quick Open or a
+            // link, goes back to its commit too.
             referenceToReveal = selection?.isReference == true ? selection : nil
             // At once, where the full history is on screen already, so Back
             // and Forward see one step; `revealSelectedReference()` scrolls to it.
@@ -102,8 +120,8 @@ final class RepositoryModel: Identifiable {
             }
         }
     }
-    /// The branch or tag just selected in the sidebar, until the history has
-    /// selected the commit it points at. See `revealSelectedReference()`.
+    /// The branch, tag or stash just selected in the sidebar, until the
+    /// history has selected its commit. See `revealSelectedReference()`.
     var referenceToReveal: SidebarItem?
     /// The commit a reopened window had selected, until the history is on
     /// screen to select it in. See `restoreSelectedCommit()`.
@@ -111,7 +129,6 @@ final class RepositoryModel: Identifiable {
     /// What a reopened window's sidebar selected, until the first snapshot
     /// says whether it is still there. See `restore(_:)`.
     @ObservationIgnored var restoredSelection: SidebarItem?
-    var selectedStash: OID?
     var workingCopy = WorkingCopyState()
     /// What went wrong and what operations left behind, for the strip at
     /// the top of the window. Nothing here stops the user working.
@@ -234,8 +251,8 @@ final class RepositoryModel: Identifiable {
     }
 
     /// Takes a snapshot just read. Returns whether the history lists other
-    /// commits for it, and is to be read again: not for a stash, a
-    /// submodule's changes or anything else that moves no reference.
+    /// commits for it, and is to be read again: not for a submodule's
+    /// changes or anything else that moves no reference and no stash.
     @discardableResult
     private func take(_ snapshot: RepositorySnapshot) -> Bool {
         guard snapshot != self.snapshot else { return false }

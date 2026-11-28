@@ -1,13 +1,12 @@
 import GitKit
 import SwiftUI
 
-/// The menu of a stash, top to bottom: put its changes back, make a branch
-/// of it, write it out or copy its message, and drop it.
+/// The menu of a stash, in the sidebar and on its commit in the history,
+/// top to bottom: put its changes back, make a branch of it, write it out
+/// or copy its message, and drop it, once the window has asked.
 struct StashMenu: View {
     var model: RepositoryModel
     var stash: Stash
-    /// Asks to confirm dropping it.
-    var drop: () -> Void
 
     var body: some View {
         Section {
@@ -31,8 +30,10 @@ struct StashMenu: View {
             }
         }
         Section {
-            Button("Drop…", systemImage: "trash", role: .destructive, action: drop)
-                .help("Delete the stash")
+            Button("Drop…", systemImage: "trash", role: .destructive) {
+                model.history.requests.stashToDrop = stash
+            }
+            .help("Delete the stash")
         }
     }
 }

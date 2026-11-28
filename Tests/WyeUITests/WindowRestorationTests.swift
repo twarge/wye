@@ -89,9 +89,9 @@ import Testing
         let scratch = try await Scratch()
         defer { scratch.remove() }
         let model = scratch.model
-        model.restore(SavedWindow(repository: model.id, selection: .stashes, commit: scratch.first.hex))
+        model.restore(SavedWindow(repository: model.id, selection: .reflog, commit: scratch.first.hex))
         await scratch.open()
-        #expect(model.selection == .stashes)
+        #expect(model.selection == .reflog)
         #expect(model.commitToRestore == scratch.first)
 
         model.selection = .history

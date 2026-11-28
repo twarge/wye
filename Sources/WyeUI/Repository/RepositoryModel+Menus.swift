@@ -21,9 +21,6 @@ extension RepositoryModel {
             let branch = try await repository.createBranch(fromStash: stash, named: name)
             self.selection = .branch(branch)
         }
-        if selectedStash == stash.id, snapshot?.stashes.contains(where: { $0.id == stash.id }) != true {
-            selectedStash = nil
-        }
     }
 
     /// Writes a stash's changes as a patch and asks where to save it.

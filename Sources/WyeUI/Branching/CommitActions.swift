@@ -47,6 +47,8 @@ final class CommitActionRequests {
     var reword: Commit?
     /// A zip of a commit's files, waiting to be saved.
     var archiveExport: ArchiveExport?
+    /// The stash waiting for its drop to be confirmed.
+    var stashToDrop: Stash?
 
     /// Writes a commit's patch and asks where to save it.
     func export(_ commit: Commit, from model: RepositoryModel) async {
@@ -150,6 +152,22 @@ private struct CommitActionPresenters: ViewModifier {
                 Button("Apply and Stage") { apply(patch, to: .workingTreeAndIndex) }
             } message: { _ in
                 Text("Its changes are made to the files only if every file takes them. Undo reverses it.")
+            }
+            .background {
+                // On its own view: one view shows only one such question.
+                Color.clear
+                    .confirmationDialog(
+                        "Drop This Stash?",
+                        isPresented: Binding { requests.stashToDrop != nil } set: { if !$0 { requests.stashToDrop = nil } },
+                        titleVisibility: .visible,
+                        presenting: requests.stashToDrop
+                    ) { stash in
+                        Button("Drop Stash", role: .destructive) {
+                            Task { await model.drop(stash) }
+                        }
+                    } message: { stash in
+                        Text("“\(stash.message)” is deleted, and the changes it holds are lost.")
+                    }
             }
     }
 

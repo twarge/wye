@@ -26,9 +26,9 @@ extension RepositoryModel {
         }
     }
 
-    /// The commit the branch or tag just selected in the sidebar points at,
-    /// once the snapshot lists it: one selected inside an operation is
-    /// listed only by the refresh after it.
+    /// The commit the branch, tag or stash just selected in the sidebar
+    /// points at, once the snapshot lists it: one selected inside an
+    /// operation is listed only by the refresh after it.
     var commitToReveal: OID? {
         switch referenceToReveal {
         case .branch(let id):
@@ -37,13 +37,21 @@ extension RepositoryModel {
             snapshot?.remotes.lazy.flatMap(\.branches).first { $0.id == id }?.target
         case .tag(let id):
             snapshot?.tags.first { $0.id == id }?.target
+        case .stash(let hash):
+            snapshot?.stashes.first { $0.id.hex == hash }?.id
         default:
             nil
         }
     }
 
-    /// Selects the commit the branch or tag just selected in the sidebar
-    /// points at in the full history, and scrolls to it.
+    /// The stash the sidebar has selected.
+    var selectedStash: Stash? {
+        guard case .stash(let hash) = selection else { return nil }
+        return snapshot?.stashes.first { $0.id.hex == hash }
+    }
+
+    /// Selects the commit the branch, tag or stash just selected in the
+    /// sidebar points at in the full history, and scrolls to it.
     func revealSelectedReference() async {
         guard let reference = referenceToReveal, let target = commitToReveal else { return }
         await history.select(target)
@@ -79,8 +87,8 @@ extension RepositoryModel {
     }
 
     /// Goes to the full history in place of a restored branch, tag, remote
-    /// branch, submodule, worktree or pull request list that is gone,
-    /// once the first snapshot says.
+    /// branch, stash, submodule, worktree or pull request list that is
+    /// gone, once the first snapshot says.
     func checkRestoredSelection() {
         guard let item = restoredSelection, let snapshot else { return }
         restoredSelection = nil
@@ -89,6 +97,7 @@ extension RepositoryModel {
         case .branch(let id): snapshot.branches.contains { $0.id == id }
         case .remoteBranch(let id): snapshot.remotes.contains { $0.branches.contains { $0.id == id } }
         case .tag(let id): snapshot.tags.contains { $0.id == id }
+        case .stash(let hash): snapshot.stashes.contains { $0.id.hex == hash }
         case .submodule(let name): submodule(named: name) != nil
         case .worktree(let name): worktree(named: name) != nil
         case .pullRequests: pullRequestTarget != nil

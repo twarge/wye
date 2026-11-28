@@ -1,12 +1,15 @@
 import GitKit
 
 /// What a history of every reference is read from: where `HEAD` and each
-/// branch, remote branch and tag point. While these stay the same it lists
-/// the same commits, whatever else about the repository changes.
+/// branch, remote branch and tag point, and the stashes, which it lists
+/// too. While these stay the same it lists the same commits, whatever else
+/// about the repository changes.
 struct HistorySource: Equatable {
     var head: OID?
     /// Each reference's commit, by its full name.
     var references: [String: OID]
+    /// The stashes' commits.
+    var stashes: [OID] = []
 }
 
 extension RepositorySnapshot {
@@ -15,7 +18,7 @@ extension RepositorySnapshot {
         for branch in branches { references[branch.id] = branch.target }
         for branch in remotes.lazy.flatMap(\.branches) { references[branch.id] = branch.target }
         for tag in tags { references[tag.id] = tag.target }
-        return HistorySource(head: head.target, references: references)
+        return HistorySource(head: head.target, references: references, stashes: stashes.map(\.id))
     }
 }
 
@@ -32,8 +35,11 @@ extension RefLabel {
     ///   has the same name on its remote (`origin/main` with `main`).
     ///   On different commits they stay apart.
     ///
+    /// - A stash's commit says Stash, or Snapshot for one Wye made as a
+    ///   snapshot: its message is the row's own text.
+    ///
     /// Badges come in the order: detached `HEAD`, local branches, tags,
-    /// then the remote branches that stand alone.
+    /// the remote branches that stand alone, then a stash.
     static func labels(in snapshot: RepositorySnapshot) -> [OID: [RefLabel]] {
         var labels: [OID: [RefLabel]] = [:]
         if case .detached(let target) = snapshot.head {
@@ -79,6 +85,9 @@ extension RefLabel {
         for branch in remoteBranches where !taken.contains(branch.name) {
             labels[branch.target, default: []].append(RefLabel(name: branch.name, kind: .remote))
         }
+        for stash in snapshot.stashes {
+            labels[stash.id, default: []].append(RefLabel(name: stash.isSnapshot ? "Snapshot" : "Stash", kind: .stash))
+        }
         return labels
     }
 
@@ -90,6 +99,7 @@ extension RefLabel {
         case .branch: "Branch \(name), the same as \(remotes.formatted(.list(type: .and)))"
         case .tag: "Tag \(name)"
         case .remote: "Remote branch \(name)"
+        case .stash: name
         }
     }
 }

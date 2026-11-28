@@ -292,9 +292,12 @@ struct HistoryView: View {
     /// on screen.
     private func followChecks() async {
         let history = model.history, checks = model.checks
-        let commits = history.search.isActive ? history.search.results : Array(history.loadedCommits)
+        // Not the stashes: no hosting service has their commits.
+        let stashes = Set(model.snapshot?.stashes.map(\.id) ?? [])
+        let commits = history.search.isActive ? history.search.results : history.loadedCommits.filter { !stashes.contains($0.id) }
         checks.show(
-            commits, tips: Set(model.refLabels.keys), sources: preferences.showsChecks ? model.checkSources : []
+            commits, tips: Set(model.refLabels.keys).subtracting(stashes),
+            sources: preferences.showsChecks ? model.checkSources : []
         )
         while !Task.isCancelled {
             await checks.refresh()
@@ -323,11 +326,11 @@ struct HistoryView: View {
     /// A double-click or double tap on a commit checks it out, with HEAD
     /// detached, as Check Out in its menu does. With Option held it opens
     /// the commit in a window of its own instead, where there are windows
-    /// to open.
+    /// to open. A stash is not checked out: it is no place to work from.
     private func activate(_ id: OID) {
         if Platform.isOptionClick, let openCommitWindow {
             openCommitWindow(id)
-        } else if id != headID, !model.isBusy, !model.history.isSelectingSeveral {
+        } else if id != headID, !model.isBusy, !model.history.isSelectingSeveral, stash(at: id) == nil {
             Task { await model.checkOutCommit(id) }
         }
     }
@@ -338,7 +341,15 @@ struct HistoryView: View {
     @ViewBuilder
     private func selectionMenu(_ ids: Set<OID>) -> some View {
         let commits = model.history.commits(ids)
-        if commits.count == 1, let commit = commits.first {
+        if commits.count == 1, let stash = commits.first.flatMap({ stash(at: $0.id) }) {
+            // A stash's commit is the stash: what a commit's menu offers
+            // would treat it as a merge of the commits it is kept in.
+            StashMenu(model: model, stash: stash)
+            Section {
+                HistoryRowOptions()
+                HistoryGroupingPicker()
+            }
+        } else if commits.count == 1, let commit = commits.first {
             CommitActionsMenu(model: model, commit: commit)
             Section {
                 HistoryRowOptions()
@@ -392,6 +403,11 @@ struct HistoryView: View {
     }
 
     private var headID: OID? { model.snapshot?.head.target }
+
+    /// The stash a commit of the history is, if it is one.
+    private func stash(at id: OID) -> Stash? {
+        model.snapshot?.stashes.first { $0.id == id }
+    }
 
     /// A dragged commit carries the whole selection when it is part of it:
     /// hashes for the sidebar, a patch file for anywhere outside the window.

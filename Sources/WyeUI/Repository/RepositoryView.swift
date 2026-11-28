@@ -148,7 +148,7 @@ struct RepositoryView: View {
     }
 
     /// What the history on screen depends on: the sidebar's selection and,
-    /// for a branch or tag, the commit it points at, which one selected
+    /// for a branch, tag or stash, the commit it points at, which one selected
     /// inside an operation gets only once the refresh after it lists it.
     private struct HistoryKey: Hashable {
         var selection: SidebarItem?
@@ -174,10 +174,8 @@ struct RepositoryView: View {
         switch model.selection {
         case .workingCopy:
             WorkingCopyView(model: model)
-        case .history, .branch, .remoteBranch, .tag:
+        case .history, .stashes, .branch, .remoteBranch, .tag, .stash:
             HistoryView(model: model)
-        case .stashes:
-            StashListView(model: model)
         case .reflog:
             ReflogView(model: model)
         case .submodule(let name):
@@ -196,10 +194,8 @@ struct RepositoryView: View {
         switch model.selection {
         case .workingCopy:
             WorkingCopyDetailView(model: model)
-        case .history, .branch, .remoteBranch, .tag:
+        case .history, .stashes, .branch, .remoteBranch, .tag, .stash:
             CommitDetailView(model: model, commitID: model.history.selection)
-        case .stashes:
-            CommitDetailView(model: model, commitID: model.selectedStash, emptyTitle: "No Stash Selected")
         case .reflog:
             CommitDetailView(model: model, commitID: model.history.reflog.selectedCommit, emptyTitle: "No Entry Selected")
         case .pullRequests:

@@ -84,26 +84,32 @@ import Testing
         #expect(model.history.commitCount == 2)
     }
 
-    @Test func theHistoryIsReadAgainOnlyWhenAReferenceMoves() async throws {
+    @Test func theHistoryIsReadAgainOnlyWhenAReferenceMovesOrAStashIsMade() async throws {
         let scratch = try await Scratch(commits: 2)
         defer { scratch.remove() }
         let model = try scratch.model()
         await model.refresh()
-        let generation = model.history.generation
+        var generation = model.history.generation
 
-        // A change in the working copy, and a stash of it, move no reference.
+        // A change in the working copy moves no reference.
         try scratch.write("edited")
         await model.refresh()
         #expect(model.workingCopy.entries.map(\.path) == ["a.txt"])
-        _ = try await scratch.repository.saveStash()
+        #expect(model.history.generation == generation)
+
+        // A stash of it is listed, so the history is read for it.
+        let stash = try await scratch.repository.saveStash()
         await model.refresh()
         #expect(model.snapshot?.stashes.count == 1)
-        #expect(model.history.generation == generation)
+        #expect(model.history.generation > generation)
+        #expect(model.history.loadedCommits.contains { $0.id == stash })
+        generation = model.history.generation
 
         try await scratch.commit("3")
         await model.refresh()
         #expect(model.history.generation > generation)
-        #expect(model.history.loadedCommits.map(\.summary) == ["Commit 3", "Commit 2", "Commit 1"])
+        #expect(model.history.loadedCommits.filter { $0.id != stash }.map(\.summary) == ["Commit 3", "Commit 2", "Commit 1"])
+        // The stash is not one of the commits counted.
         #expect(model.history.commitCount == 3)
     }
 

@@ -297,7 +297,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "A snapshot: its changes were left in place when it was made" : {
+    "A snapshot from %@: its changes were left in place when it was made" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -814,10 +814,6 @@
       "generatesSymbol" : false
     },
     "Changes the URL in .gitmodules, staged, and in this repository’s configuration and the submodule’s remote." : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
-    "Changes you set aside appear here." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -2349,14 +2345,6 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "No Stash Selected" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
-    "No Stashes" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
     "No Submodule" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -3593,10 +3581,6 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Snapshot" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
     "Some keys, such as remote fetch refspecs, take several values; most use only the last." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -3734,6 +3718,10 @@
       "generatesSymbol" : false
     },
     "Stash the Selected Lines?" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Stashed %@" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },

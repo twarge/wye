@@ -113,8 +113,6 @@ final class RepositoryNavigation {
         switch location.sidebar {
         case .workingCopy:
             model.workingCopy.selection = location.file
-        case .stashes:
-            model.selectedStash = location.commit
         case .reflog:
             model.history.reflog.selection = location.reflogEntry
         case let item?:
@@ -141,8 +139,6 @@ extension RepositoryModel {
         switch selection {
         case .workingCopy:
             RepositoryLocation(sidebar: selection, file: workingCopy.selection)
-        case .stashes:
-            RepositoryLocation(sidebar: selection, commit: selectedStash)
         case .reflog:
             RepositoryLocation(sidebar: selection, reflogEntry: history.reflog.selection)
         case let item? where item.historyScope != nil:

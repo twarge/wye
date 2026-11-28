@@ -93,13 +93,16 @@ extension RepositoryModel {
         workingCopy.details = commit.body
     }
 
-    /// An undo can take away the branch or tag the sidebar shows.
-    private func dropSelectionOfGoneReferences() {
+    /// An undo can take away the branch, tag or stash the sidebar shows,
+    /// and so can popping or dropping a stash.
+    func dropSelectionOfGoneReferences() {
         guard let snapshot else { return }
         switch selection {
         case .branch(let id) where !snapshot.branches.contains { $0.id == id }:
             selection = .history
         case .tag(let id) where !snapshot.tags.contains { $0.id == id }:
+            selection = .history
+        case .stash(let hash) where !snapshot.stashes.contains { $0.id.hex == hash }:
             selection = .history
         default:
             break

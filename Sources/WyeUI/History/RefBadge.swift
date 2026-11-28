@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A branch or tag name, shown beside the commit it points at. A local
+/// A branch or tag name, shown beside the commit it points at, or the word
+/// that marks a stash's commit. A local
 /// branch whose remote branch is at the same commit shows a cloud in front
 /// of its name, standing for that remote branch, rather than a second badge.
 struct RefBadge: View {
@@ -61,6 +62,7 @@ struct RefBadge: View {
     private var help: String {
         switch label.kind {
         case .head: "HEAD is detached at this commit"
+        case .stash: "Changes set aside from the commit below; its menu applies, pops or drops them"
         default: label.name
         }
     }
@@ -71,6 +73,7 @@ struct RefBadge: View {
         case .branch: .blue
         case .tag: .yellow
         case .remote: .gray
+        case .stash: .purple
         }
     }
 
@@ -78,7 +81,7 @@ struct RefBadge: View {
         switch label.kind {
         case .head: .secondary
         case .tag: .black
-        case .branch, .remote: .white
+        case .branch, .remote, .stash: .white
         }
     }
 }

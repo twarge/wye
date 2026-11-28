@@ -135,18 +135,12 @@ extension RepositoryModel {
 
     func pop(_ stash: Stash) async {
         await perform(.stashPop) { try await $0.popStash(stash) }
-        clearStashSelection(ifGone: stash)
+        dropSelectionOfGoneReferences()
     }
 
     func drop(_ stash: Stash) async {
         await perform(.stashDrop) { try await $0.dropStash(stash) }
-        clearStashSelection(ifGone: stash)
-    }
-
-    private func clearStashSelection(ifGone stash: Stash) {
-        if selectedStash == stash.id, snapshot?.stashes.contains(where: { $0.id == stash.id }) != true {
-            selectedStash = nil
-        }
+        dropSelectionOfGoneReferences()
     }
 
     // MARK: Conflicts

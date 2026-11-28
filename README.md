@@ -19,7 +19,8 @@ connections are made in Swift with
   can be pinned to the top or archived out of the way, and are marked when
   merged into the main branch or stale. Every row has a full context menu,
   on iOS by a long press.
-- **History:** a commit graph with reference badges, read a page at a time;
+- **History:** a commit graph with reference badges, read a page at a time,
+  with each stash on the commit it was made on;
   search by message, author, hash or path; compare two commits or branches;
   export a commit's, branch's or tag's files as a zip.
 - **Commit detail:** the changes as diffs, or the files at that commit; file

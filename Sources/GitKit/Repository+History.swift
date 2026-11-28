@@ -81,6 +81,13 @@ final class Walk {
     var contentCounts: [OID: Int?] = [:]
     /// The text those counts are for.
     var countedText: String?
+    /// The stashes' commits, in a history that lists stashes: each is
+    /// listed like the tip of a branch, on the commit it was made on.
+    var stashes: Set<OID> = []
+    /// The commits those stashes keep their index and their untracked
+    /// files in. The walk reaches them through the stash and they are
+    /// passed over: a stash is one commit to whoever reads the history.
+    var stashParts: Set<OID> = []
 
     init(pointer: OpaquePointer) {
         self.pointer = pointer
@@ -95,8 +102,14 @@ extension Repository {
     /// Starts reading a history, newest commit first with parents after their
     /// children, in the order `options` asks for. Close the cursor when done
     /// with it.
-    public func openHistory(_ scope: HistoryScope, options: HistoryOptions = HistoryOptions()) throws -> HistoryCursor {
-        let walk = try makeWalk(scope, sorting: options.sorting, options: options)
+    ///
+    /// `showingStashes` lists each stash too, in a history of every
+    /// reference that is not kept to chosen ones: as one commit whose only
+    /// parent is the commit it was made on, like the tip of a branch.
+    public func openHistory(
+        _ scope: HistoryScope, options: HistoryOptions = HistoryOptions(), showingStashes: Bool = false
+    ) throws -> HistoryCursor {
+        let walk = try makeWalk(scope, sorting: options.sorting, options: options, showingStashes: showingStashes)
         if options.firstParentOnly {
             try check(git_revwalk_simplify_first_parent(walk.pointer))
             walk.firstParentOnly = true
@@ -111,10 +124,10 @@ extension Repository {
     /// its top, in one turn. `previous` is closed, for a history read again.
     public func startHistory(
         _ scope: HistoryScope, options: HistoryOptions = HistoryOptions(), limit: Int,
-        closing previous: HistoryCursor? = nil
+        closing previous: HistoryCursor? = nil, showingStashes: Bool = false
     ) throws -> HistoryStart {
         if let previous { closeHistory(previous) }
-        let cursor = try openHistory(scope, options: options)
+        let cursor = try openHistory(scope, options: options, showingStashes: showingStashes)
         do {
             let commits = try nextCommits(from: cursor, limit: limit)
             return HistoryStart(cursor: cursor, commits: commits, mainLine: try? mainLine(of: scope, options: options))
@@ -134,10 +147,13 @@ extension Repository {
             let code = git_revwalk_next(&oid, walk.pointer)
             if code == GIT_ITEROVER.rawValue { break }
             try check(code)
+            let id = OID(oid)
+            if walk.stashParts.contains(id) { continue }
             var commit: OpaquePointer?
             try check(git_commit_lookup(&commit, pointer, &oid))
             defer { git_commit_free(commit) }
-            commits.append(Commit(commit!))
+            let read = Commit(commit!)
+            commits.append(walk.stashes.contains(id) ? read.withFirstParentAlone : read)
         }
         return commits
     }
@@ -194,7 +210,9 @@ extension Repository {
         return Commit(commit)
     }
 
-    private func makeWalk(_ scope: HistoryScope, sorting: UInt32, options: HistoryOptions) throws -> Walk {
+    private func makeWalk(
+        _ scope: HistoryScope, sorting: UInt32, options: HistoryOptions, showingStashes: Bool = false
+    ) throws -> Walk {
         var pointer: OpaquePointer?
         try check(git_revwalk_new(&pointer, self.pointer))
         let walk = Walk(pointer: pointer!)
@@ -205,7 +223,17 @@ extension Repository {
         }
         switch scope {
         case .allReferences:
-            for tip in try startingCommits(of: scope, options: options).reversed() {
+            var tips = try startingCommits(of: scope, options: options)
+            if showingStashes, options.includedReferences.isEmpty {
+                let listed = Set(tips.map(\.id))
+                for stash in stashCommits() {
+                    walk.stashes.insert(stash.id)
+                    walk.stashParts.formUnion(stash.parts)
+                    if !listed.contains(stash.id) { tips.append((stash.id, stash.time)) }
+                }
+                tips = Self.newestFirst(tips)
+            }
+            for tip in tips.reversed() {
                 var id = tip.id.raw
                 try check(git_revwalk_push(walk.pointer, &id))
             }
@@ -253,10 +281,46 @@ extension Repository {
             guard seen.insert(id).inserted else { continue }
             tips.append((id, git_commit_time(commit)))
         }
-        // Stable, so commits of the same second keep the names' order, as in git.
-        return tips.enumerated()
+        return Self.newestFirst(tips)
+    }
+
+    /// Stable, so commits of the same second keep the order they came in:
+    /// the names' order, as in git.
+    private static func newestFirst(_ tips: [(id: OID, time: Int64)]) -> [(id: OID, time: Int64)] {
+        tips.enumerated()
             .sorted { $0.element.time != $1.element.time ? $0.element.time > $1.element.time : $0.offset < $1.offset }
             .map(\.element)
+    }
+
+    /// Each stash's commit, newest first, with the commits it keeps its
+    /// index and its untracked files in: every parent after the first,
+    /// which is the commit the stash was made on. None when the stash list
+    /// cannot be read: the history is then simply without them.
+    private func stashCommits() -> [(id: OID, time: Int64, parts: [OID])] {
+        let collected = Collector<OID>()
+        let code = git_stash_foreach(pointer, { _, _, id, payload in
+            guard let id, let payload else { return 0 }
+            Unmanaged<Collector<OID>>.fromOpaque(payload).takeUnretainedValue().items.append(OID(id))
+            return 0
+        }, Unmanaged.passUnretained(collected).toOpaque())
+        guard code == 0 else { return [] }
+        return collected.items.compactMap { id in
+            guard let commit = try? lookupCommit(id) else { return nil }
+            defer { git_commit_free(commit) }
+            let count = git_commit_parentcount(commit)
+            let parts = count > 1 ? (1..<count).compactMap { git_commit_parent_id(commit, $0).map { OID($0) } } : []
+            return (id, git_commit_time(commit), parts)
+        }
+    }
+}
+
+extension Commit {
+    /// The commit with its first parent alone: how a history lists a stash.
+    var withFirstParentAlone: Commit {
+        Commit(
+            id: id, parentIDs: Array(parentIDs.prefix(1)), treeID: treeID,
+            author: author, committer: committer, summary: summary, body: body
+        )
     }
 }
 

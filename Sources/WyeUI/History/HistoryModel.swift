@@ -168,7 +168,9 @@ final class HistoryModel {
         /// caller is in.
         func read(from repository: isolated Repository) -> Top {
             Top(
-                start: try? repository.startHistory(scope, options: options, limit: limit, closing: previous),
+                start: try? repository.startHistory(
+                    scope, options: options, limit: limit, closing: previous, showingStashes: true
+                ),
                 noted: (try? repository.notedCommits()) ?? []
             )
         }

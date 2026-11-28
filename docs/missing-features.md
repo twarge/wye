@@ -49,6 +49,7 @@ Each item is marked:
 | Compare working tree to `HEAD`, working tree to index, index to `HEAD` as whole-tree views | Done. From the Working Copy row's menu and the Working Copy menu: every changed file with its diff, untracked files left out as git leaves them out. |
 | Snapshots: stash the changes and keep them in place | Done. Untracked files included, staged changes staged again; listed with the stashes, marked as snapshots. |
 | Stash only some files or hunks | Done. Selected files, folders, hunks or lines. |
+| See stashes in the history, like branches | Done. Each stash is a row of the sidebar's Stashes section and one commit in the full history, on the commit it was made on, with a Stash badge (Snapshot for a snapshot). Selecting one in the sidebar selects it in the history. Its menu, in either place, applies, pops or drops it and makes a branch of it. A history kept to chosen branches, and a search, list none; they are not counted among the commits. |
 | Apply a patch file to the working copy; save changes as a patch | Done. Patches apply to the working copy; all, staged or selected changes save as a patch. |
 | Ignore a file, a folder or an extension from its menu; edit the ignore list | Done. In `.gitignore` or `.git/info/exclude`, offering to stop tracking files the rule matches; an editor in the working copy's menu. |
 | Stop tracking a file; mark assume-unchanged | Done |

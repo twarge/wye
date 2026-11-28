@@ -10,6 +10,7 @@ struct SidebarView: View {
     @AppStorage("sidebar.workspaceExpanded") private var workspaceExpanded = true
     @AppStorage("sidebar.branchesExpanded") private var branchesExpanded = true
     @AppStorage("sidebar.tagsExpanded") private var tagsExpanded = true
+    @AppStorage("sidebar.stashesExpanded") private var stashesExpanded = true
     @AppStorage("sidebar.remotesExpanded") private var remotesExpanded = true
     @AppStorage("sidebar.submodulesExpanded") private var submodulesExpanded = true
     @AppStorage("sidebar.worktreesExpanded") private var worktreesExpanded = true
@@ -46,9 +47,6 @@ struct SidebarView: View {
                     }
                 Label("History", systemImage: "clock.arrow.circlepath")
                     .tag(SidebarItem.history)
-                Label("Stashes", systemImage: "tray.full")
-                    .badge(model.snapshot?.stashes.count ?? 0)
-                    .tag(SidebarItem.stashes)
                 Label("Reflog", systemImage: "list.bullet.rectangle")
                     .tag(SidebarItem.reflog)
                 if let kind = model.pullRequestTarget?.kind {
@@ -183,6 +181,36 @@ struct SidebarView: View {
                         .dropDestination(for: String.self) { items, _ in
                             propose(items, onto: .tags)
                         }
+                    }
+                }
+
+                // Newest first, as git lists them. Selecting one shows it
+                // in the history, where it sits on the commit it was made on.
+                let stashes = snapshot.stashes.filter { matches($0.title) }
+                if !stashes.isEmpty {
+                    Section(isExpanded: opened($stashesExpanded)) {
+                        ForEach(stashes) { stash in
+                            StashLabel(stash: stash)
+                                .tag(stash.sidebarItem)
+                                // Out of the window, as a patch of its changes.
+                                .draggable(StashDrag(repository: model.repository, stash: stash))
+                                .swipeActions(edge: .leading) {
+                                    StashPopButton(model: model, stash: stash)
+                                        .tint(.accentColor)
+                                    StashApplyButton(model: model, stash: stash)
+                                }
+                                .swipeActions(edge: .trailing) {
+                                    // Not destructive in role: that would take
+                                    // the row away before the drop is confirmed.
+                                    Button("Drop…", systemImage: "trash") {
+                                        model.history.requests.stashToDrop = stash
+                                    }
+                                    .tint(.red)
+                                }
+                        }
+                    } header: {
+                        // Its actions are in each stash's menu.
+                        Text("Stashes")
                     }
                 }
 
@@ -364,6 +392,10 @@ struct SidebarView: View {
             if let tag = model.snapshot?.tags.first(where: { $0.id == id }) {
                 TagMenu(model: model, tag: tag)
             }
+        case .stash(let hash):
+            if let stash = model.snapshot?.stashes.first(where: { $0.id.hex == hash }) {
+                StashMenu(model: model, stash: stash)
+            }
         case .submodule(let name):
             if let submodule = model.submodule(named: name) {
                 SubmoduleActions(model: model, submodule: submodule)
@@ -397,6 +429,19 @@ struct SidebarView: View {
                 break
             }
         }
+    }
+}
+
+/// A stash in the sidebar: its message, and a camera for a snapshot, whose
+/// changes were left in place when it was made.
+private struct StashLabel: View {
+    var stash: Stash
+
+    var body: some View {
+        Label(stash.title, systemImage: stash.isSnapshot ? "camera" : "tray")
+            .help(stash.isSnapshot
+                  ? "A snapshot from \(stash.date.formatted(date: .abbreviated, time: .shortened)): its changes were left in place when it was made"
+                  : "Stashed \(stash.date.formatted(date: .abbreviated, time: .shortened))")
     }
 }
 
