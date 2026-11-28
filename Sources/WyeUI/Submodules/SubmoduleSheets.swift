@@ -6,9 +6,8 @@ struct AddSubmoduleSheet: View {
     var model: RepositoryModel
 
     @State private var url = ""
-    @State private var path = ""
-    /// Whether the user typed a path, which then stops following the URL.
-    @State private var hasEditedPath = false
+    /// Where it goes, which follows the URL until the user types a path.
+    @State private var path = SuggestedText()
     @State private var branch = ""
 
     var body: some View {
@@ -18,15 +17,10 @@ struct AddSubmoduleSheet: View {
                     .textContentType(.URL)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
-                    .onChange(of: url) {
-                        if !hasEditedPath { path = CloneSheet.suggestedName(for: url) }
-                    }
-                TextField("Path", text: Binding { path } set: {
-                    path = $0
-                    hasEditedPath = true
-                })
-                .autocorrectionDisabled()
-                .noAutocapitalization()
+                    .onChange(of: url) { path.suggest(CloneSheet.suggestedName(for: url)) }
+                TextField("Path", text: Binding { path.text } set: { path.edit($0) })
+                    .autocorrectionDisabled()
+                    .noAutocapitalization()
                 TextField("Branch", text: $branch, prompt: Text("The remote’s default"))
                     .autocorrectionDisabled()
                     .noAutocapitalization()
@@ -38,11 +32,11 @@ struct AddSubmoduleSheet: View {
     }
 
     private var canAdd: Bool {
-        !url.trimmingCharacters(in: .whitespaces).isEmpty && !path.trimmingCharacters(in: .whitespaces).isEmpty
+        !url.trimmingCharacters(in: .whitespaces).isEmpty && !path.text.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     private func add() {
-        let url = url, path = path, branch = branch
+        let url = url, path = path.text, branch = branch
         Task { await model.addSubmodule(url: url, path: path, branch: branch.isEmpty ? nil : branch) }
     }
 }

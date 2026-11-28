@@ -15,10 +15,11 @@ struct NewPullRequestSheet: View {
     @State private var targetRemote = ""
     @State private var headBranch = ""
     @State private var base = ""
-    @State private var title = ""
-    @State private var bodyText = ""
+    /// The title and description, which follow the branches chosen until
+    /// the user types in either.
+    @State private var title = SuggestedText()
+    @State private var bodyText = SuggestedText()
     @State private var isDraft = false
-    @State private var hasEditedText = false
     @State private var isCreating = false
     @State private var failure: String?
 
@@ -53,8 +54,8 @@ struct NewPullRequestSheet: View {
                     }
                 }
                 Section {
-                    TextField("Title", text: Binding { title } set: { title = $0; hasEditedText = true })
-                    TextEditor(text: Binding { bodyText } set: { bodyText = $0; hasEditedText = true })
+                    TextField("Title", text: Binding { title.text } set: { title.edit($0) })
+                    TextEditor(text: Binding { bodyText.text } set: { bodyText.edit($0) })
                         .frame(minHeight: 120)
                         .font(.body)
                         .accessibilityLabel("Description")
@@ -129,7 +130,7 @@ struct NewPullRequestSheet: View {
     private func canCreate(_ availability: HostingAvailability, source: PullRequestSource) -> Bool {
         guard case .ready = availability, let branch = source.branch else { return false }
         let mergesIntoItself = branch.remote == targetRemote && branch.name == base
-        return !title.trimmingCharacters(in: .whitespaces).isEmpty && !base.isEmpty && !mergesIntoItself
+        return !title.text.trimmingCharacters(in: .whitespaces).isEmpty && !base.isEmpty && !mergesIntoItself
     }
 
     private func browserURL(target: HostingTarget?, source: PullRequestSource.Branch?) -> URL? {
@@ -137,6 +138,11 @@ struct NewPullRequestSheet: View {
         // A head on another remote is opened from that remote's page.
         let hosted = model.hostedRepository(remote: source.remote) ?? target.hosted
         return hosted.newPullRequestURL(forBranch: source.name, into: source.remote == target.remote ? base : nil)
+    }
+
+    /// Whether the user wrote any of the text, which the commits then leave alone.
+    private var hasEditedText: Bool {
+        title.isEdited || bodyText.isEdited
     }
 
     /// The title and description from the branch's commits: one commit's
@@ -151,8 +157,8 @@ struct NewPullRequestSheet: View {
             branch: RepositoryModel.displayName(ofReference: headBranch)
         )
         guard !hasEditedText else { return }
-        title = draft.title
-        bodyText = draft.body
+        title.suggest(draft.title)
+        bodyText.suggest(draft.body)
     }
 
     private func create(_ availability: HostingAvailability, source: PullRequestSource.Branch?) {
@@ -161,7 +167,7 @@ struct NewPullRequestSheet: View {
             : model.hostingTargets.first { $0.remote == source.remote }?.path.owner
         let draft = NewPullRequestDraft(
             base: base, head: source.name, headOwner: headOwner,
-            title: title.trimmingCharacters(in: .whitespaces), body: bodyText, isDraft: isDraft
+            title: title.text.trimmingCharacters(in: .whitespaces), body: bodyText.text, isDraft: isDraft
         )
         isCreating = true
         failure = nil

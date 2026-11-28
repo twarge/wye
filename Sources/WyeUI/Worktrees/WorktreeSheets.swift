@@ -23,8 +23,9 @@ struct AddWorktreeSheet: View {
     @State private var kind = Kind.newBranch
     @State private var branch = ""
     @State private var newBranch = ""
-    @State private var folderName = ""
-    @State private var hasEditedFolder = false
+    /// The new folder's name, which follows what is checked out until the
+    /// user types one.
+    @State private var folderName = SuggestedText()
     @State private var parent: URL?
     @State private var isChoosingFolder = false
     @State private var opensAfterwards = true
@@ -59,12 +60,9 @@ struct AddWorktreeSheet: View {
             }
 
             Section {
-                TextField("Folder Name", text: Binding { folderName } set: {
-                    folderName = $0
-                    hasEditedFolder = true
-                })
-                .autocorrectionDisabled()
-                .noAutocapitalization()
+                TextField("Folder Name", text: Binding { folderName.text } set: { folderName.edit($0) })
+                    .autocorrectionDisabled()
+                    .noAutocapitalization()
                 if Platform.placesWorktreesInChosenFolder {
                     LabeledContent("Location") {
                         HStack {
@@ -90,9 +88,7 @@ struct AddWorktreeSheet: View {
         .fileDialogDefaultDirectory(model.repository.url.deletingLastPathComponent())
         .notice(for: $error)
         .onAppear(perform: start)
-        .onChange(of: suggestedFolder) {
-            if !hasEditedFolder { folderName = suggestedFolder }
-        }
+        .onChange(of: suggestedFolder) { folderName.suggest(suggestedFolder) }
     }
 
     /// Local branches no worktree has checked out.
@@ -120,7 +116,7 @@ struct AddWorktreeSheet: View {
     }
 
     private var location: URL? {
-        let name = folderName.trimmingCharacters(in: .whitespaces)
+        let name = folderName.text.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, !name.contains("/") else { return nil }
         return Platform.placesWorktreesInChosenFolder ? parent : library.newRepositoryFolder
     }
@@ -149,12 +145,12 @@ struct AddWorktreeSheet: View {
         case nil:
             branch = availableBranches.first?.id ?? ""
         }
-        folderName = suggestedFolder
+        folderName.suggest(suggestedFolder)
     }
 
     private func add() {
         guard let target, let location else { return }
-        let name = folderName.trimmingCharacters(in: .whitespaces)
+        let name = folderName.text.trimmingCharacters(in: .whitespaces)
         let library = library, open = opensAfterwards
         Task { await model.addWorktree(named: name, in: location, target: target, library: library, open: open) }
     }

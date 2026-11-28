@@ -12,9 +12,8 @@ struct CloneSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var url = ""
-    @State private var name = ""
-    /// Whether the user typed a name, which then stops following the URL.
-    @State private var hasEditedName = false
+    /// The folder's name, which follows the URL until the user types one.
+    @State private var name = SuggestedText()
     /// The folder the clone goes into, on macOS.
     @State private var parent: URL?
     @State private var isChoosingFolder = false
@@ -32,15 +31,10 @@ struct CloneSheet: View {
                         .textContentType(.URL)
                         .autocorrectionDisabled()
                         .noAutocapitalization()
-                        .onChange(of: url) {
-                            if !hasEditedName { name = Self.suggestedName(for: url) }
-                        }
-                    TextField("Name", text: Binding { name } set: {
-                        name = $0
-                        hasEditedName = true
-                    })
-                    .autocorrectionDisabled()
-                    .noAutocapitalization()
+                        .onChange(of: url) { name.suggest(Self.suggestedName(for: url)) }
+                    TextField("Name", text: Binding { name.text } set: { name.edit($0) })
+                        .autocorrectionDisabled()
+                        .noAutocapitalization()
                     Button("Clone from Account…", systemImage: "person.crop.circle") { isBrowsingAccounts = true }
                 } footer: {
                     Text("An HTTPS or SSH address. Wye asks for an access token or an SSH key if the host wants one.")
@@ -108,7 +102,7 @@ struct CloneSheet: View {
     }
 
     private var trimmedName: String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines)
+        name.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The folder to clone into, once there is enough to name it.
@@ -118,11 +112,33 @@ struct CloneSheet: View {
         return base?.appending(path: trimmedName, directoryHint: .isDirectory)
     }
 
-    /// `project` for `https://example.com/owner/project.git`.
+    /// `project` for `https://example.com/owner/project.git` and for
+    /// `git@example.com:owner/project.git`: the name git itself would give
+    /// the folder. Nothing while the address has only a scheme or a host,
+    /// which name no repository yet.
     static func suggestedName(for url: String) -> String {
-        let last = url.trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(whereSeparator: { $0 == "/" || $0 == ":" }).last.map(String.init) ?? ""
-        return last.hasSuffix(".git") ? String(last.dropLast(4)) : last
+        let address = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let path: Substring
+        if let scheme = address.range(of: "://") {
+            // What follows the host, user and port.
+            let rest = address[scheme.upperBound...]
+            guard let slash = rest.firstIndex(of: "/") else { return "" }
+            path = rest[slash...]
+        } else if let colon = address.firstIndex(of: ":"), !address[..<colon].contains("/") {
+            // `git@example.com:owner/project.git`
+            path = address[address.index(after: colon)...]
+        } else if address.contains("/") {
+            // A folder, or `../project.git` beside this repository's remote.
+            path = address[...]
+        } else {
+            // One word is the start of a scheme or a host.
+            return ""
+        }
+        var components = path.split(separator: "/")
+        // A folder's own `.git` is named for the folder.
+        if components.last == ".git" { components.removeLast() }
+        guard let last = components.last, last != ".", last != ".." else { return "" }
+        return last.hasSuffix(".git") ? String(last.dropLast(4)) : String(last)
     }
 
     private func clone() {
