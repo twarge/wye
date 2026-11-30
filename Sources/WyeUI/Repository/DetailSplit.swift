@@ -96,6 +96,9 @@ struct DetailSplit<Leading: View, Detail: View>: View {
     private var handle: some View {
         Rectangle()
             .fill(.separator)
+            // Up through the toolbar to the top of the window, as the
+            // detail beside it scrolls under the toolbar.
+            .ignoresSafeArea(.container, edges: .top)
             .frame(width: DetailSplitWidths.divider)
             .frame(width: Self.handleWidth)
             .frame(maxHeight: .infinity)

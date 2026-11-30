@@ -107,22 +107,12 @@ private struct CommitDetailContent: View {
     var body: some View {
         Group {
             if let loaded, loaded.commit.id == commitID {
-                VStack(spacing: 0) {
-                    Picker("Show", selection: $mode) {
-                        Text("Changes").tag(CommitDetailMode.changes)
-                        Text("Files").tag(CommitDetailMode.files)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    Divider()
+                Group {
                     switch mode {
                     case .changes:
                         changes(loaded)
                     case .files:
-                        CommitFilesView(model: model, commitID: loaded.commit.id, file: $file, aspect: $aspect)
+                        files(loaded)
                     }
                 }
                 .modifier(WindowTitle(isOn: titlesWindow, commit: loaded.commit, repository: model.name))
@@ -138,17 +128,14 @@ private struct CommitDetailContent: View {
         }
     }
 
+    /// The commit's description and, below the choice of what to show
+    /// under it, what it changed. All of it scrolls together, from the top
+    /// of the window: there is nothing above it to keep it below the bar.
     private func changes(_ loaded: Loaded) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                CommitHeader(commit: loaded.commit, labels: model.refLabels[loaded.commit.id] ?? [],
-                             showCommit: selectCommit)
-                .textSelection(.enabled)
-                .overlay(alignment: .bottomTrailing) { CommitSignatureBadge(model: model, commitID: loaded.commit.id) }
-                Divider()
-                message(of: loaded.commit)
-                    .textSelection(.enabled)
-                CommitNoteSection(model: model, commit: loaded.commit)
+                description(of: loaded.commit)
+                modePicker
                 if loaded.commit.isMerge {
                     parentPicker(loaded.commit)
                 }
@@ -166,6 +153,55 @@ private struct CommitDetailContent: View {
             .padding(.bottom, 20)
         }
         .findInDiffs(loaded.files.map { FindableDiff($0) })
+    }
+
+    /// The commit's description and, below the choice of what to show
+    /// under it, its files. The files scroll on their own, so a long
+    /// description takes no more than half the height from them, and
+    /// scrolls within that.
+    private func files(_ loaded: Loaded) -> some View {
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                ViewThatFits(in: .vertical) {
+                    description(of: loaded.commit)
+                    ScrollView { description(of: loaded.commit) }
+                }
+                .frame(maxHeight: geometry.size.height / 2)
+                modePicker
+                Divider()
+                CommitFilesView(model: model, commitID: loaded.commit.id, file: $file, aspect: $aspect)
+            }
+        }
+    }
+
+    /// Who made the commit and when, its hashes, its message and its note.
+    private func description(of commit: Commit) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CommitHeader(commit: commit, labels: model.refLabels[commit.id] ?? [], showCommit: selectCommit)
+                .textSelection(.enabled)
+                .overlay(alignment: .bottomTrailing) { CommitSignatureBadge(model: model, commitID: commit.id) }
+            Divider()
+            message(of: commit)
+                .textSelection(.enabled)
+            CommitNoteSection(model: model, commit: commit)
+        }
+    }
+
+    /// The choice of the commit's changes or its files, between its
+    /// description and whichever is chosen.
+    private var modePicker: some View {
+        VStack(spacing: 0) {
+            Divider()
+            Picker("Show", selection: $mode) {
+                Text("Changes").tag(CommitDetailMode.changes)
+                Text("Files").tag(CommitDetailMode.files)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+        }
     }
 
     /// A merge has a diff against each parent; this chooses which one.
