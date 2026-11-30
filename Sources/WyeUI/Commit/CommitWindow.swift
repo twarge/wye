@@ -16,7 +16,7 @@ struct CommitWindowTarget: Codable, Hashable {
 }
 
 extension WyeScene {
-    /// Names the commit windows, which a commit's double-click opens.
+    /// Names the commit windows, which a commit's Option-double-click opens.
     static let commitWindowID = "commit"
 }
 

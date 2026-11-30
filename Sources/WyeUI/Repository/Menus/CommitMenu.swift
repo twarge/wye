@@ -20,7 +20,7 @@ struct CommitActionsMenu: View {
         if let openCommitWindow {
             Section {
                 Button("Open in New Window", systemImage: "macwindow.badge.plus") { openCommitWindow(commit.id) }
-                    .help("Show this commit in a window of its own; double-click it to do the same")
+                    .help("Show this commit in a window of its own; Option-double-click it to do the same")
             }
         }
 
@@ -48,7 +48,7 @@ struct CommitActionsMenu: View {
                 Task { await model.checkOutCommit(commit.id) }
             }
             .disabled(isHead)
-            .help("Check out this commit with HEAD detached")
+            .help("Check out this commit with HEAD detached; double-click it to do the same")
         }
 
         Section {

@@ -51,6 +51,7 @@ struct HistoryView: View {
                                         isHead: commit.id == headID, hasNote: history.notes.hasNote(commit.id),
                                         checks: model.checks.statuses[commit.id])
                             .tag(commit.id)
+                            .checksOutOnDoubleTap { activate(commit.id) }
                             .draggable(drag(for: commit))
                     }
                     if !search.isComplete {
@@ -85,11 +86,11 @@ struct HistoryView: View {
             .contextMenu(forSelectionType: OID.self) { ids in
                 selectionMenu(ids)
             } primaryAction: { ids in
-                // A double-click: the commit in a window of its own.
-                if ids.count == 1, let id = ids.first { openCommitWindow?(id) }
+                if ids.count == 1, let id = ids.first { activate(id) }
             }
             #else
-            // A primary action here would take over a tap, which selects.
+            // A primary action here would take over a tap, which selects:
+            // the rows take a double tap themselves, see `checksOutOnDoubleTap`.
             .contextMenu(forSelectionType: OID.self) { ids in
                 selectionMenu(ids)
             }
@@ -236,6 +237,7 @@ struct HistoryView: View {
                     Task { await history.toggleFold(of: row.id) }
                 }
                     .tag(row.id)
+                    .checksOutOnDoubleTap { activate(row.id) }
                     // Onto a branch in the sidebar, to cherry-pick.
                     .draggable(drag(for: row.commit))
             }
@@ -316,6 +318,18 @@ struct HistoryView: View {
     /// Where a row's text starts: after the graph and a gap.
     private var rowLeading: CGFloat {
         preferences.showsGraph ? GraphCell.width(forLanes: graphWidth) + 6 : 0
+    }
+
+    /// A double-click or double tap on a commit checks it out, with HEAD
+    /// detached, as Check Out in its menu does. With Option held it opens
+    /// the commit in a window of its own instead, where there are windows
+    /// to open.
+    private func activate(_ id: OID) {
+        if Platform.isOptionClick, let openCommitWindow {
+            openCommitWindow(id)
+        } else if id != headID, !model.isBusy, !model.history.isSelectingSeveral {
+            Task { await model.checkOutCommit(id) }
+        }
     }
 
     /// The context menu for the commits it was opened on: one commit's
@@ -616,5 +630,20 @@ struct NewBranchSheet: View {
                 }
             }
         }
+    }
+}
+
+private extension View {
+    /// Runs an action on a double tap, where a list has no double-click of
+    /// its own. Alongside the list's tap, so the first tap still selects
+    /// the row without waiting to see whether a second follows.
+    @ViewBuilder
+    func checksOutOnDoubleTap(_ action: @escaping () -> Void) -> some View {
+        #if os(iOS)
+        contentShape(Rectangle())
+            .simultaneousGesture(TapGesture(count: 2).onEnded(action))
+        #else
+        self
+        #endif
     }
 }

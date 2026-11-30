@@ -853,7 +853,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Check out this commit with HEAD detached" : {
+    "Check out this commit with HEAD detached; double-click it to do the same" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3517,7 +3517,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Show this commit in a window of its own; double-click it to do the same" : {
+    "Show this commit in a window of its own; Option-double-click it to do the same" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
