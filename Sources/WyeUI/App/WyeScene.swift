@@ -67,9 +67,10 @@ public struct WyeScene: Scene {
         Settings {
             SettingsView()
                 // As wide and as tall as the user drags it, and no
-                // narrower than its rows need.
-                .frame(minWidth: 440, idealWidth: 440, maxWidth: .infinity,
+                // narrower than its rows need. It opens narrow.
+                .frame(minWidth: 340, idealWidth: 380, maxWidth: .infinity,
                        minHeight: 320, idealHeight: 640, maxHeight: .infinity)
+                .background(ResizableWindow())
         }
         .windowResizability(.contentSize)
 
@@ -276,3 +277,49 @@ struct RootView: View {
         openRepositoryID = nil
     }
 }
+
+#if os(macOS)
+/// Lets the window it is in be resized, and opens it narrow. A settings
+/// window is made without a resize control and at a size of the system's
+/// choosing, whatever sizes its content allows, so the frame above alone
+/// leaves it fixed and wide. The size the user leaves it at is kept under
+/// a name of Wye's own.
+private struct ResizableWindow: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Probe: NSView {
+        private static let frameName = "WyeSettings"
+        private static let openingSize = NSSize(width: 380, height: 640)
+        private var observer: (any NSObjectProtocol)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            guard let window else { return }
+            // After the scene has finished setting the window up, which
+            // would undo both.
+            DispatchQueue.main.async { [weak window] in
+                guard let window else { return }
+                window.styleMask.insert(.resizable)
+                if !window.setFrameUsingName(Self.frameName) {
+                    window.setContentSize(Self.openingSize)
+                    window.center()
+                }
+                window.setFrameAutosaveName(Self.frameName)
+            }
+            // The scene takes the control away again when it updates.
+            observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.didUpdateNotification, object: window, queue: .main
+            ) { [weak window] _ in
+                MainActor.assumeIsolated {
+                    guard let window, !window.styleMask.contains(.resizable) else { return }
+                    window.styleMask.insert(.resizable)
+                }
+            }
+        }
+    }
+}
+#endif
