@@ -66,9 +66,10 @@ public struct WyeScene: Scene {
 
         Settings {
             SettingsView()
-                // A fixed width; as tall as the user drags it.
-                .frame(width: 440)
-                .frame(minHeight: 320, idealHeight: 640, maxHeight: .infinity)
+                // As wide and as tall as the user drags it, and no
+                // narrower than its rows need.
+                .frame(minWidth: 440, idealWidth: 440, maxWidth: .infinity,
+                       minHeight: 320, idealHeight: 640, maxHeight: .infinity)
         }
         .windowResizability(.contentSize)
 
