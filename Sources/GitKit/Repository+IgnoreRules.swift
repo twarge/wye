@@ -8,6 +8,62 @@ public enum IgnoreFile: Hashable, Sendable, CaseIterable {
     case shared
     /// `.git/info/exclude`, which stays in this clone.
     case local
+    /// The app's global ignore file, whose rules apply in every repository:
+    /// see `GitEnvironment.useGlobalConfiguration(in:)`.
+    case global
+}
+
+/// An ignore file on disk: its lines, and the rules among them.
+enum IgnoreFileStore {
+    /// The rules in the file, in order: every line that is not blank and
+    /// not a comment. Empty when the file does not exist.
+    static func patterns(at url: URL) -> [String] {
+        lines(at: url).filter { line in
+            !line.trimmingCharacters(in: .whitespaces).isEmpty && !line.hasPrefix("#")
+        }
+    }
+
+    /// Adds rules to the end of the file, creating it if need be. A rule
+    /// the file already has is not added again.
+    static func add(_ patterns: [String], to url: URL) throws {
+        var lines = lines(at: url)
+        var existing = Set(lines)
+        var added = false
+        for pattern in patterns {
+            let pattern = pattern.trimmingCharacters(in: .newlines)
+            guard !pattern.trimmingCharacters(in: .whitespaces).isEmpty, !existing.contains(pattern) else { continue }
+            lines.append(pattern)
+            existing.insert(pattern)
+            added = true
+        }
+        guard added else { return }
+        try write(lines, to: url)
+    }
+
+    /// Removes every line that is one of `patterns`, leaving comments and
+    /// the other rules as they are.
+    static func remove(_ patterns: Set<String>, from url: URL) throws {
+        let lines = lines(at: url)
+        let kept = lines.filter { !patterns.contains($0) }
+        guard kept.count != lines.count else { return }
+        try write(kept, to: url)
+    }
+
+    /// Every line of the file, without line endings.
+    static func lines(at url: URL) -> [String] {
+        guard let data = FileManager.default.contents(atPath: url.path) else { return [] }
+        var lines = String(decoding: data, as: UTF8.self)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.hasSuffix("\r") ? String($0.dropLast()) : String($0) }
+        if lines.last == "" { lines.removeLast() }
+        return lines
+    }
+
+    static func write(_ lines: [String], to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let text = lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"
+        try Data(text.utf8).write(to: url, options: .atomic)
+    }
 }
 
 /// Ignore patterns for a path, written so that they match that path and
@@ -76,35 +132,19 @@ extension Repository {
     /// The rules in an ignore file, in order: every line that is not blank
     /// and not a comment. Empty when the file does not exist.
     public func ignorePatterns(in file: IgnoreFile) throws -> [String] {
-        try ignoreFileLines(file).filter { line in
-            !line.trimmingCharacters(in: .whitespaces).isEmpty && !line.hasPrefix("#")
-        }
+        IgnoreFileStore.patterns(at: try ignoreFileURL(file))
     }
 
     /// Adds rules to the end of an ignore file, creating it if need be. A
     /// rule the file already has is not added again.
     public func addIgnorePatterns(_ patterns: [String], to file: IgnoreFile) throws {
-        var lines = try ignoreFileLines(file)
-        var existing = Set(lines)
-        var added = false
-        for pattern in patterns {
-            let pattern = pattern.trimmingCharacters(in: .newlines)
-            guard !pattern.trimmingCharacters(in: .whitespaces).isEmpty, !existing.contains(pattern) else { continue }
-            lines.append(pattern)
-            existing.insert(pattern)
-            added = true
-        }
-        guard added else { return }
-        try writeIgnoreFile(file, lines: lines)
+        try IgnoreFileStore.add(patterns, to: try ignoreFileURL(file))
     }
 
     /// Removes every line of an ignore file that is one of `patterns`,
     /// leaving comments and the other rules as they are.
     public func removeIgnorePatterns(_ patterns: Set<String>, from file: IgnoreFile) throws {
-        let lines = try ignoreFileLines(file)
-        let kept = lines.filter { !patterns.contains($0) }
-        guard kept.count != lines.count else { return }
-        try writeIgnoreFile(file, lines: kept)
+        try IgnoreFileStore.remove(patterns, from: try ignoreFileURL(file))
     }
 
     /// Whether the ignore rules match a path, tracked or not, as
@@ -244,24 +284,8 @@ extension Repository {
             // Shared by every worktree of the repository, as git reads it.
             let common = String(cString: git_repository_commondir(pointer))
             return URL(filePath: common, directoryHint: .isDirectory).appending(path: "info/exclude")
+        case .global:
+            return try GitEnvironment.requireGlobalIgnoreFile()
         }
-    }
-
-    /// Every line of an ignore file, without line endings.
-    private func ignoreFileLines(_ file: IgnoreFile) throws -> [String] {
-        let url = try ignoreFileURL(file)
-        guard let data = FileManager.default.contents(atPath: url.path) else { return [] }
-        var lines = String(decoding: data, as: UTF8.self)
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { $0.hasSuffix("\r") ? String($0.dropLast()) : String($0) }
-        if lines.last == "" { lines.removeLast() }
-        return lines
-    }
-
-    private func writeIgnoreFile(_ file: IgnoreFile, lines: [String]) throws {
-        let url = try ignoreFileURL(file)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let text = lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"
-        try Data(text.utf8).write(to: url, options: .atomic)
     }
 }

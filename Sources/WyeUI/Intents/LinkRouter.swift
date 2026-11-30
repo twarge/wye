@@ -44,6 +44,11 @@ enum OpenRepositories {
         models.removeAll { $0.model == nil || $0.model === model }
     }
 
+    /// Every repository a window has open.
+    static var all: [RepositoryModel] {
+        models.compactMap(\.model)
+    }
+
     static func models(for id: UUID) -> [RepositoryModel] {
         models.compactMap(\.model).filter { $0.id == id }
     }

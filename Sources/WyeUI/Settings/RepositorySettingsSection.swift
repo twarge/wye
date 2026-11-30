@@ -2,15 +2,16 @@ import SwiftUI
 
 /// The Repositories section of Settings: the branch a new repository
 /// starts on, when a branch counts as stale and when one is archived
-/// without being asked, how many tags the sidebar lists, and whether
+/// without being asked, how many tags the sidebar lists, whether
 /// submodules follow an operation that changes the commits recorded for
-/// them.
+/// them, and the files ignored in every repository.
 struct RepositorySettingsSection: View {
     @AppStorage(NewRepositoryPreferences.defaultBranchKey) private var defaultBranch = NewRepositoryPreferences.standardBranch
     @AppStorage(BranchPreferences.staleMonthsKey) private var staleMonths = 3
     @AppStorage(BranchPreferences.autoArchiveMonthsKey) private var autoArchiveMonths = 0
     @AppStorage(SidebarPreferences.tagLimitKey) private var tagLimit = SidebarPreferences.defaultTagLimit
     @AppStorage(SubmodulePreferences.autoUpdateKey) private var submoduleUpdates = SubmodulePreferences.always
+    @State private var isEditingIgnoreRules = false
 
     var body: some View {
         Section("Repositories") {
@@ -41,6 +42,12 @@ struct RepositorySettingsSection: View {
             } set: {
                 submoduleUpdates = $0 ? SubmodulePreferences.always : SubmodulePreferences.off
             })
+            LabeledContent("Ignored in Every Repository") {
+                Button("Edit…") { isEditingIgnoreRules = true }
+            }
+        }
+        .sheet(isPresented: $isEditingIgnoreRules) {
+            GlobalIgnoreRulesSheet()
         }
     }
 

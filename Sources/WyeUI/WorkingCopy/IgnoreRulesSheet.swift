@@ -1,8 +1,8 @@
 import GitKit
 import SwiftUI
 
-/// Lists, adds and removes the rules in `.gitignore` and in this clone's
-/// own exclude file.
+/// Lists, adds and removes the rules in `.gitignore`, in this clone's own
+/// exclude file, and in the app's global ignore file.
 struct IgnoreRulesSheet: View {
     var model: RepositoryModel
     /// A rule to start the new one from, and where it goes.
@@ -23,54 +23,24 @@ struct IgnoreRulesSheet: View {
                     Picker("Rules In", selection: $file) {
                         Text(".gitignore").tag(IgnoreFile.shared)
                         Text("This Clone Only").tag(IgnoreFile.local)
+                        Text("Every Repository").tag(IgnoreFile.global)
                     }
                     .pickerStyle(.segmented)
                 } footer: {
-                    Text(file == .shared
-                        ? "The .gitignore at the top of the repository. Committing it shares the rules with everyone."
-                        : "Kept in .git/info/exclude, which is never committed.")
-                }
-
-                Section("Rules") {
-                    if patterns.isEmpty {
-                        Text("No rules yet")
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(patterns, id: \.self) { pattern in
-                        HStack {
-                            Text(pattern)
-                                .font(.code)
-                                .textSelection(.enabled)
-                            Spacer()
-                            Button("Remove", systemImage: "minus.circle", role: .destructive) {
-                                Task { await remove([pattern]) }
-                            }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .help("Remove this rule")
-                        }
-                    }
-                    .onDelete { offsets in
-                        let removed = offsets.map { patterns[$0] }
-                        Task { await remove(removed) }
+                    switch file {
+                    case .shared:
+                        Text("The .gitignore at the top of the repository. Committing it shares the rules with everyone.")
+                    case .local:
+                        Text("Kept in .git/info/exclude, which is never committed.")
+                    case .global:
+                        Text(GlobalIgnoreRulesSheet.explanation)
                     }
                 }
 
-                Section {
-                    HStack {
-                        TextField("Pattern, such as *.log or /build/", text: $newPattern)
-                            .font(.code)
-                            .autocorrectionDisabled()
-                            .noAutocapitalization()
-                            .onSubmit { Task { await add() } }
-                        Button("Add") { Task { await add() } }
-                            .disabled(newPattern.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                } header: {
-                    Text("Add a Rule")
-                } footer: {
-                    Text("A leading / anchors a rule to the top of the repository, a trailing / matches only folders, and * matches anything but /.")
-                }
+                IgnoreRuleSections(
+                    patterns: patterns, newPattern: $newPattern,
+                    add: { Task { await add() } }, remove: { removed in Task { await remove(removed) } }
+                )
             }
             .groupedFormStyle()
             .toolbar {
@@ -123,6 +93,128 @@ struct IgnoreRulesSheet: View {
         let file = file
         await model.perform { try await $0.removeIgnorePatterns(Set(removed), from: file) }
         await load()
+    }
+}
+
+/// The rules of an ignore file, each with a button to remove it, and a
+/// field to add one: the sections the ignore sheets share.
+struct IgnoreRuleSections: View {
+    var patterns: [String]
+    @Binding var newPattern: String
+    /// What the field's example and the note under it speak of: a rule
+    /// for one repository can be anchored to its top.
+    var isGlobal = false
+    var add: () -> Void
+    var remove: ([String]) -> Void
+
+    var body: some View {
+        Section("Rules") {
+            if patterns.isEmpty {
+                Text("No rules yet")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(patterns, id: \.self) { pattern in
+                HStack {
+                    Text(pattern)
+                        .font(.code)
+                        .textSelection(.enabled)
+                    Spacer()
+                    Button("Remove", systemImage: "minus.circle", role: .destructive) {
+                        remove([pattern])
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Remove this rule")
+                }
+            }
+            .onDelete { offsets in
+                remove(offsets.map { patterns[$0] })
+            }
+        }
+
+        Section {
+            HStack {
+                TextField(isGlobal ? "Pattern, such as *.swp or .idea/" : "Pattern, such as *.log or /build/", text: $newPattern)
+                    .font(.code)
+                    .autocorrectionDisabled()
+                    .noAutocapitalization()
+                    .onSubmit(add)
+                Button("Add", action: add)
+                    .disabled(newPattern.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        } header: {
+            Text("Add a Rule")
+        } footer: {
+            Text("A leading / anchors a rule to the top of the repository, a trailing / matches only folders, and * matches anything but /.")
+        }
+    }
+}
+
+/// Lists, adds and removes the rules of the app's global ignore file,
+/// from Settings, where no repository is at hand.
+struct GlobalIgnoreRulesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var patterns: [String] = []
+    @State private var newPattern = ""
+    @State private var failure: String?
+
+    /// What the list is, wherever it is shown.
+    static let explanation: LocalizedStringKey =
+        "Wye’s own list, for every repository it opens. git on the command line keeps its own and does not read this one."
+
+    var body: some View {
+        SheetStack("Ignored in Every Repository") {
+            Form {
+                SheetTitleSection()
+                Section {
+                    Text(Self.explanation)
+                        .foregroundStyle(.secondary)
+                    if let failure {
+                        Text(failure)
+                            .foregroundStyle(.red)
+                    }
+                }
+                IgnoreRuleSections(
+                    patterns: patterns, newPattern: $newPattern, isGlobal: true,
+                    add: {
+                        let pattern = newPattern.trimmingCharacters(in: .whitespaces)
+                        guard !pattern.isEmpty else { return }
+                        change { try GitEnvironment.addGlobalIgnorePatterns([pattern]) }
+                        newPattern = ""
+                    },
+                    remove: { removed in
+                        change { try GitEnvironment.removeGlobalIgnorePatterns(Set(removed)) }
+                    }
+                )
+            }
+            .groupedFormStyle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .sheetMinimumSize(width: 460, height: 440)
+        .onAppear { load() }
+    }
+
+    private func load() {
+        patterns = (try? GitEnvironment.globalIgnorePatterns()) ?? []
+    }
+
+    /// Changes the file, then has the open repositories read their
+    /// changes again: what they list as untracked follows the rules.
+    private func change(_ body: () throws -> Void) {
+        do {
+            try body()
+            failure = nil
+        } catch {
+            failure = error.localizedDescription
+        }
+        load()
+        for model in OpenRepositories.all {
+            Task { await model.refresh() }
+        }
     }
 }
 

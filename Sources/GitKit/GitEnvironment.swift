@@ -31,11 +31,65 @@ public enum GitEnvironment {
 
     /// Points libgit2 at the directory holding the app's own global
     /// `.gitconfig`. A sandboxed app cannot read the one in the user's home.
+    ///
+    /// The directory holds the app's global ignore file too, `ignore`,
+    /// whose rules apply in every repository: libgit2 reads it as git reads
+    /// `~/.config/git/ignore`, while `core.excludesFile` names no other.
+    /// It is created here when there is none, with `defaultIgnoreRules`: a
+    /// repository only reads one that exists when it is opened, and a file
+    /// the user has emptied is not filled again.
     public static func useGlobalConfiguration(in directory: URL) throws {
         ensureInitialized()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try check(clibgit2_set_search_path(GIT_CONFIG_LEVEL_GLOBAL.rawValue, directory.path))
+        try check(clibgit2_set_search_path(GIT_CONFIG_LEVEL_XDG.rawValue, directory.path))
+        let ignore = directory.appending(path: globalIgnoreFileName)
+        if !FileManager.default.fileExists(atPath: ignore.path) {
+            try IgnoreFileStore.write(defaultIgnoreRules, to: ignore)
+        }
         globalConfigurationDirectory.withLock { $0 = directory }
+    }
+
+    /// The name libgit2 looks for in the directory: git's own, for the
+    /// file in `~/.config/git`.
+    static let globalIgnoreFileName = "ignore"
+
+    /// The rules a new global ignore file starts with: on a Mac, the
+    /// Finder's `.DS_Store`, which it leaves in any folder it has shown.
+    public static var defaultIgnoreRules: [String] {
+        #if os(macOS)
+        [".DS_Store"]
+        #else
+        []
+        #endif
+    }
+
+    /// The app's global ignore file; `nil` until `useGlobalConfiguration`
+    /// has said where the app keeps its configuration.
+    public static var globalIgnoreFile: URL? {
+        globalConfigurationDirectory.withLock { $0 }?.appending(path: globalIgnoreFileName)
+    }
+
+    /// The rules of the global ignore file, in order.
+    public static func globalIgnorePatterns() throws -> [String] {
+        try IgnoreFileStore.patterns(at: requireGlobalIgnoreFile())
+    }
+
+    /// Adds rules to the global ignore file; one it has is not added again.
+    public static func addGlobalIgnorePatterns(_ patterns: [String]) throws {
+        try IgnoreFileStore.add(patterns, to: requireGlobalIgnoreFile())
+    }
+
+    /// Removes rules from the global ignore file.
+    public static func removeGlobalIgnorePatterns(_ patterns: Set<String>) throws {
+        try IgnoreFileStore.remove(patterns, from: requireGlobalIgnoreFile())
+    }
+
+    static func requireGlobalIgnoreFile() throws -> URL {
+        guard let url = globalIgnoreFile else {
+            throw GitError(code: GIT_ENOTFOUND.rawValue, message: "There is no global ignore file.")
+        }
+        return url
     }
 
     /// The author identity from the global configuration, if one is set.
