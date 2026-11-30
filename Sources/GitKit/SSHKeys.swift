@@ -153,10 +153,19 @@ public struct SSHPrivateKey: Hashable, Sendable, Codable, CustomStringConvertibl
 
     /// A new Ed25519 key.
     public static func generateEd25519(comment: String) -> SSHPrivateKey {
+        generate(.ed25519, comment: comment)
+    }
+
+    /// A new key of any kind, from the system's random number generator.
+    public static func generate(_ kind: SSHKeyKind, comment: String) -> SSHPrivateKey {
+        let raw = switch kind {
+        case .ed25519: Curve25519.Signing.PrivateKey().rawRepresentation
+        case .ecdsaP256: P256.Signing.PrivateKey().rawRepresentation
+        case .ecdsaP384: P384.Signing.PrivateKey().rawRepresentation
+        case .ecdsaP521: P521.Signing.PrivateKey().rawRepresentation
+        }
         // A fresh key's raw representation is always valid.
-        try! SSHPrivateKey(
-            kind: .ed25519, rawRepresentation: Curve25519.Signing.PrivateKey().rawRepresentation, comment: comment
-        )
+        return try! SSHPrivateKey(kind: kind, rawRepresentation: raw, comment: comment)
     }
 
     /// Reads an OpenSSH private key file (`-----BEGIN OPENSSH PRIVATE KEY-----`),

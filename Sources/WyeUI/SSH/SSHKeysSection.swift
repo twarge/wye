@@ -129,10 +129,11 @@ struct SSHKeysSection: View {
     }
 }
 
-/// Makes a new Ed25519 key.
+/// Makes a new key: Ed25519 unless an ECDSA one is asked for.
 private struct NewSSHKeySheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var comment = ""
+    @State private var kind = SSHKeyKind.ed25519
     @State private var created: StoredSSHKey?
     @State private var error: Notice?
 
@@ -150,10 +151,15 @@ private struct NewSSHKeySheet: View {
                     }
                 } else {
                     Section {
+                        Picker("Kind", selection: $kind) {
+                            ForEach(SSHKeyKind.allCases, id: \.self) { kind in
+                                Text(verbatim: kind.displayName).tag(kind)
+                            }
+                        }
                         TextField("Comment", text: $comment)
                             .autocorrectionDisabled()
                     } footer: {
-                        Text("An Ed25519 key. The comment is how the key is named on the hosting service.")
+                        Text("The comment is how the key is named on the hosting service. Choose an ECDSA key where Ed25519 keys are not accepted.")
                     }
                 }
             }
@@ -180,7 +186,7 @@ private struct NewSSHKeySheet: View {
 
     private func create() {
         do {
-            let key = SSHPrivateKey.generateEd25519(comment: comment.trimmingCharacters(in: .whitespacesAndNewlines))
+            let key = SSHPrivateKey.generate(kind, comment: comment.trimmingCharacters(in: .whitespacesAndNewlines))
             created = try SSHKeyStore.shared.add(key)
         } catch {
             self.error = Notice(error)

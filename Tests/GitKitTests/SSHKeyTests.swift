@@ -98,6 +98,30 @@ import Testing
         #expect(SSHPrivateKey.generateEd25519(comment: "") != key)
     }
 
+    /// Every kind Wye makes, checked by ssh-keygen: it reads the public
+    /// key, and verifies a signature made with the private one.
+    @Test(arguments: SSHKeyKind.allCases)
+    func generatedKeysOfEveryKindWorkWithSSHKeygen(_ kind: SSHKeyKind) throws {
+        defer { folder.remove() }
+        let key = SSHPrivateKey.generate(kind, comment: "wye@example")
+        #expect(key.kind == kind)
+        #expect(key.openSSHPublicKey.hasPrefix(kind.algorithm + " "))
+        try key.openSSHPublicKey.write(to: folder.url.appending(path: "generated.pub"), atomically: true, encoding: .utf8)
+        #expect(key.publicKey.fingerprint == (try folder.fingerprint("generated.pub")))
+        #expect(SSHPrivateKey.generate(kind, comment: "") != key)
+
+        let message = Data("signed by a generated key\n".utf8)
+        try message.write(to: folder.url.appending(path: "message"))
+        try (SSHSignature.sign(message, with: key) + "\n")
+            .write(to: folder.url.appending(path: "message.sig"), atomically: true, encoding: .utf8)
+        try "wye@example \(key.publicKey.openSSH)\n"
+            .write(to: folder.url.appending(path: "allowed"), atomically: true, encoding: .utf8)
+        let verified = try runTool("/bin/sh", ["-c",
+            "/usr/bin/ssh-keygen -Y verify -f allowed -I wye@example -n git -s message.sig < message"
+        ], in: folder.url)
+        #expect(verified.contains("Good \"git\" signature"))
+    }
+
     @Test func aKeysDescriptionDoesNotShowTheSecret() throws {
         defer { folder.remove() }
         let key = SSHPrivateKey.generateEd25519(comment: "")

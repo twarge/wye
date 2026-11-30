@@ -549,10 +549,6 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "An Ed25519 key. The comment is how the key is named on the hosting service." : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
     "An HTTPS or SSH address. Wye asks for an access token or an SSH key if the host wants one." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -3902,6 +3898,10 @@
       "generatesSymbol" : false
     },
     "The authenticity of host “%@” can’t be established." : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "The comment is how the key is named on the hosting service. Choose an ECDSA key where Ed25519 keys are not accepted." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
