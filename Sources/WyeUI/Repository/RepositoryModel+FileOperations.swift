@@ -4,8 +4,8 @@ import Observation
 
 /// A file action waiting for the user: a confirmation, or a new name.
 enum FileRequest: Identifiable, Hashable {
-    /// Move an untracked file to the Trash, or delete it where there is none.
-    case trash(path: String)
+    /// Move untracked files to the Trash, or delete them where there is none.
+    case trash(paths: [String])
     /// Ask for a new path, then move the file there.
     case rename(path: String)
     /// Take files out of the index, keeping them on disk.
@@ -49,9 +49,9 @@ extension RepositoryModel {
         }
     }
 
-    /// Removes an untracked file, to the Trash where there is one.
-    func trashUntrackedFile(_ path: String) async {
-        await perform { try await $0.discardChanges(in: [path], untracked: .trash) }
+    /// Removes untracked files, to the Trash where there is one.
+    func trashUntrackedFiles(_ paths: [String]) async {
+        await perform { try await $0.discardChanges(in: paths, untracked: .trash) }
     }
 
     // MARK: Ignoring and tracking

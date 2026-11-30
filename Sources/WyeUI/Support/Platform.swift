@@ -184,6 +184,15 @@ enum Platform {
         #endif
     }
 
+    /// The same for several files.
+    static var trashNotes: String {
+        #if os(macOS)
+        "They are moved to the Trash, where they can be put back from."
+        #else
+        "They are deleted and cannot be recovered."
+        #endif
+    }
+
     /// Puts text on the clipboard, which each platform names differently.
     @MainActor static func copyToClipboard(_ text: String) {
         #if os(macOS)

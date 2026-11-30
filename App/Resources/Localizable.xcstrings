@@ -189,6 +189,10 @@
         }
       }
     },
+    "%@ (%@ Files)…" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "%@…" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -650,6 +654,10 @@
       "generatesSymbol" : false
     },
     "As Set in Settings" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Assume %@ Files Unchanged" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -1177,6 +1185,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Copy %@ Paths" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Copy Path" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -1330,6 +1342,10 @@
       "generatesSymbol" : false
     },
     "Discard All Changes…" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Discard Changes to %@ Files…" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -1698,6 +1714,10 @@
       "generatesSymbol" : false
     },
     "From the key" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Full Paths" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3021,6 +3041,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Relative Paths" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Relative Path" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -3781,6 +3805,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Stop Tracking %@ Files…" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Stop Tracking…" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -3790,6 +3818,10 @@
       "generatesSymbol" : false
     },
     "Stop Watching" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Stop looking for changes to these files until this is undone" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },

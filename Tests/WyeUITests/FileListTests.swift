@@ -185,6 +185,37 @@ import Testing
         #expect(several.paths(for: main) == ["docs/b9.md", "Sources/App/main.swift"])
     }
 
+    @Test func discardingSeveralFilesCountsTheUntrackedOnes() {
+        #expect(DiscardRequest(["docs/b9.md"], in: entries) == .file("docs/b9.md", isUntracked: false))
+        #expect(DiscardRequest(["Sources/App/View.swift"], in: entries) == .file("Sources/App/View.swift", isUntracked: true))
+        let several = DiscardRequest(["docs/b9.md", "Sources/App/View.swift", "Sources/App/main.swift"], in: entries)
+        #expect(several == .files(["docs/b9.md", "Sources/App/View.swift", "Sources/App/main.swift"], untracked: 1))
+        #expect(several.title == "Discard Changes to 3 Files?")
+        #expect(several.message.contains("One of the files is not tracked"))
+        let many = DiscardRequest((1...7).map { "file\($0)" }, in: [])
+        #expect(many.message.contains("“file5” and 2 more"))
+    }
+
+    @Test func aFilesMenuTakesTheFilesSelectedWithIt() {
+        let main = entry("Sources/App/main.swift")
+        let view = entry("Sources/App/View.swift", unstaged: .untracked)
+        let new = entry("New.swift", unstaged: .untracked)
+        let conflict = entry("Package.swift", unstaged: .conflicted)
+        // Alone, or with a selection it is not part of: the file itself.
+        #expect(FileMenuTargets(entry: main, selected: []).all == [main.path])
+        #expect(FileMenuTargets(entry: main, selected: [view, new]).all == [main.path])
+        // One of several: each action takes those it applies to.
+        let selected = [main, view, new, conflict]
+        let tracked = FileMenuTargets(entry: main, selected: selected)
+        #expect(tracked.all == selected.map(\.path))
+        #expect(tracked.tracked == [main.path])
+        // Not offered for the others when it does not apply to the file itself.
+        #expect(tracked.untracked.isEmpty)
+        let untracked = FileMenuTargets(entry: view, selected: selected)
+        #expect(untracked.untracked == [view.path, new.path])
+        #expect(untracked.tracked.isEmpty)
+    }
+
     // MARK: Selection
 
     @Test func selectsTheRowOfTheFileShown() {

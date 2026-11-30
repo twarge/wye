@@ -4,43 +4,81 @@ import SwiftUI
 
 /// The actions on a changed file beyond staging and discarding: open it,
 /// copy its path, rename it, ignore it, stop tracking it.
+///
+/// Opening, renaming and ignoring are the one file's. The rest take the
+/// files selected with it, where they apply, and say how many.
 struct WorkingCopyFileMenu: View {
     var model: RepositoryModel
     var entry: StatusEntry
+    /// The files selected with this one, itself among them, when its row is
+    /// one of several selected.
+    var selected: [StatusEntry] = []
 
     var body: some View {
         let path = entry.path
         let isOnDisk = entry.unstaged != .deleted
-        // In the index: neither untracked nor staged for deletion.
-        let isTracked = entry.unstaged != .untracked && entry.staged != .deleted
+        let targets = FileMenuTargets(entry: entry, selected: selected)
         if isOnDisk {
             OpenFileButtons(model: model, path: path)
         }
-        CopyPathMenu(model: model, path: path)
+        CopyPathMenu(model: model, paths: targets.all)
         Section {
-            if isOnDisk, !entry.isConflicted {
+            if isOnDisk, !entry.isConflicted, targets.all.count == 1 {
                 Button("Rename or Move…", systemImage: "pencil") {
                     model.fileRequests.pending = .rename(path: path)
                 }
             }
-            if entry.unstaged == .untracked {
-                Button("\(Platform.trashTitle)…", systemImage: "trash", role: .destructive) {
-                    model.fileRequests.pending = .trash(path: path)
+            if !targets.untracked.isEmpty {
+                let count = targets.untracked.count
+                Button(count == 1 ? "\(Platform.trashTitle)…" : "\(Platform.trashTitle) (\(count.formatted()) Files)…",
+                       systemImage: "trash", role: .destructive) {
+                    model.fileRequests.pending = .trash(paths: targets.untracked)
                 }
             }
         }
         Section {
             IgnoreMenu(model: model, path: path, isFolder: false)
-            if isTracked, !entry.isConflicted {
-                Button("Stop Tracking…", systemImage: "eye.slash") {
-                    model.fileRequests.pending = .stopTracking(paths: [path], afterIgnoring: false)
+            if !targets.tracked.isEmpty {
+                let count = targets.tracked.count
+                Button(count == 1 ? "Stop Tracking…" : "Stop Tracking \(count.formatted()) Files…", systemImage: "eye.slash") {
+                    model.fileRequests.pending = .stopTracking(paths: targets.tracked, afterIgnoring: false)
                 }
-                Button("Assume Unchanged", systemImage: "lock") {
-                    Task { await model.setAssumeUnchanged(true, for: [path]) }
+                Button(count == 1 ? "Assume Unchanged" : "Assume \(count.formatted()) Files Unchanged", systemImage: "lock") {
+                    Task { await model.setAssumeUnchanged(true, for: targets.tracked) }
                 }
-                .help("Stop looking for changes to this file until this is undone")
+                .help(count == 1 ? "Stop looking for changes to this file until this is undone"
+                      : "Stop looking for changes to these files until this is undone")
             }
         }
+    }
+}
+
+/// What a changed file's menu acts on: the file, or the files selected
+/// with it, narrowed to those each action applies to. An action that does
+/// not apply to the file itself is not offered for the others either.
+struct FileMenuTargets: Hashable {
+    /// Every file, for copying paths.
+    var all: [String]
+    /// The untracked ones, which can be moved to the Trash.
+    var untracked: [String]
+    /// The ones in the index and not in conflict, which can leave it or
+    /// be assumed unchanged.
+    var tracked: [String]
+
+    init(entry: StatusEntry, selected: [StatusEntry]) {
+        let entries = selected.count > 1 && selected.contains { $0.path == entry.path } ? selected : [entry]
+        all = entries.map(\.path)
+        untracked = Self.isUntracked(entry) ? entries.filter(Self.isUntracked).map(\.path) : []
+        tracked = Self.isTracked(entry) ? entries.filter(Self.isTracked).map(\.path) : []
+    }
+
+    private static func isUntracked(_ entry: StatusEntry) -> Bool {
+        entry.unstaged == .untracked
+    }
+
+    /// In the index: neither untracked nor staged for deletion.
+    private static func isTracked(_ entry: StatusEntry) -> Bool {
+        entry.unstaged != .untracked && entry.staged != .deleted && !entry.isConflicted
     }
 }
 
@@ -59,7 +97,7 @@ struct WorkingCopyFolderMenu: View {
                 Platform.revealInFileBrowser(model.fileURL(for: path))
             }
         }
-        CopyPathMenu(model: model, path: path)
+        CopyPathMenu(model: model, paths: [path])
         Section {
             IgnoreMenu(model: model, path: path, isFolder: true)
             let tracked = node.entries.filter { $0.unstaged != .untracked && $0.staged != .deleted && !$0.isConflicted }
@@ -92,7 +130,7 @@ struct WorkingCopyHiddenFileMenu: View {
                 OpenFileButtons(model: model, path: trimmed)
             }
         }
-        CopyPathMenu(model: model, path: trimmed)
+        CopyPathMenu(model: model, paths: [trimmed])
     }
 }
 
@@ -126,15 +164,19 @@ private struct OpenFileButtons: View {
     }
 }
 
-/// Copies a path as git names it, or as the file system does.
+/// Copies paths as git names them, or as the file system does: a line each.
 private struct CopyPathMenu: View {
     var model: RepositoryModel
-    var path: String
+    var paths: [String]
 
     var body: some View {
-        Menu("Copy Path", systemImage: "doc.on.doc") {
-            Button("Relative Path") { Platform.copyToClipboard(path) }
-            Button("Full Path") { Platform.copyToClipboard(model.fileURL(for: path).path) }
+        Menu(paths.count == 1 ? "Copy Path" : "Copy \(paths.count.formatted()) Paths", systemImage: "doc.on.doc") {
+            Button(paths.count == 1 ? "Relative Path" : "Relative Paths") {
+                Platform.copyToClipboard(paths.joined(separator: "\n"))
+            }
+            Button(paths.count == 1 ? "Full Path" : "Full Paths") {
+                Platform.copyToClipboard(paths.map { model.fileURL(for: $0).path }.joined(separator: "\n"))
+            }
         }
     }
 }
@@ -271,9 +313,9 @@ private struct FileRequestDialogs: ViewModifier {
                 presenting: requests.pending
             ) { request in
                 switch request {
-                case .trash(let path):
+                case .trash(let paths):
                     Button(Platform.trashTitle, role: .destructive) {
-                        Task { await model.trashUntrackedFile(path) }
+                        Task { await model.trashUntrackedFiles(paths) }
                     }
                 case .stopTracking(let paths, _):
                     Button("Stop Tracking", role: .destructive) {
@@ -330,7 +372,10 @@ private struct FileRequestDialogs: ViewModifier {
 
     private var confirmationTitle: String {
         switch requests.pending {
-        case .trash(let path): "\(Platform.trashTitle) “\(path.splitPath.name)”?"
+        case .trash(let paths):
+            paths.count == 1
+                ? "\(Platform.trashTitle) “\(paths[0].splitPath.name)”?"
+                : "\(Platform.trashTitle) (\(paths.count.formatted()) Files)?"
         case .stopTracking(let paths, true):
             paths.count == 1
                 ? "Stop Tracking “\(paths[0].splitPath.name)” Too?"
@@ -344,8 +389,10 @@ private struct FileRequestDialogs: ViewModifier {
 
     private func message(for request: FileRequest) -> String {
         switch request {
-        case .trash(let path):
-            return "“\(path)” is not tracked, so git has no copy of it. \(Platform.trashNote)"
+        case .trash(let paths) where paths.count == 1:
+            return "“\(paths[0])” is not tracked, so git has no copy of it. \(Platform.trashNote)"
+        case .trash(let paths):
+            return "\(DiscardRequest.list(paths)) are not tracked, so git has no copy of them. \(Platform.trashNotes)"
         case .stopTracking(let paths, let afterIgnoring):
             let subject = paths.count == 1 ? "“\(paths[0])”" : paths.prefix(5).map { "“\($0)”" }.joined(separator: ", ")
                 + (paths.count > 5 ? " and \((paths.count - 5).formatted()) more" : "")

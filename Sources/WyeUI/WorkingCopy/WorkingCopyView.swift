@@ -215,6 +215,7 @@ struct WorkingCopyView: View {
                     switch request {
                     case .all: await model.discardAllChanges()
                     case .file(let path, _): await model.discardChanges(in: [path])
+                    case .files(let paths, _): await model.discardChanges(in: paths)
                     }
                 }
             }
@@ -343,12 +344,15 @@ struct WorkingCopyView: View {
                 }
                 if row.side == .unstaged {
                     Divider()
-                    Button("Discard Changes…", systemImage: "trash", role: .destructive) {
-                        pendingDiscard = .file(entry.path, isUntracked: entry.unstaged == .untracked)
+                    // With the rows selected with it, as staging is.
+                    let discarded = selected.paths(for: row)
+                    Button(discarded.count == 1 ? "Discard Changes…" : "Discard Changes to \(discarded.count.formatted()) Files…",
+                           systemImage: "trash", role: .destructive) {
+                        pendingDiscard = DiscardRequest(discarded, in: model.workingCopy.entries)
                     }
                 }
+                let paths = menuTargets(for: entry)
                 Section {
-                    let paths = menuTargets(for: entry)
                     Button(paths.count == 1 ? "Stash…" : "Stash \(paths.count.formatted()) Files…", systemImage: "archivebox") {
                         stashingFiles = StashFiles(paths: paths)
                     }
@@ -358,7 +362,7 @@ struct WorkingCopyView: View {
                     }
                 }
                 Divider()
-                WorkingCopyFileMenu(model: model, entry: entry)
+                WorkingCopyFileMenu(model: model, entry: entry, selected: entries(at: paths))
             }
             .swipeActions(edge: .leading) {
                 Button(verb, systemImage: symbol) {
@@ -435,6 +439,12 @@ struct WorkingCopyView: View {
         return selected.count > 1 && selected.contains(entry.path) ? selected : [entry.path]
     }
 
+    /// The changed files at some paths, in the list's order.
+    private func entries(at paths: [String]) -> [StatusEntry] {
+        let paths = Set(paths)
+        return model.workingCopy.entries.filter { paths.contains($0.path) }
+    }
+
     private var subtitle: String {
         let count = model.workingCopy.entries.count
         return "Working Copy (\(count.formatted()) \(count == 1 ? "Change" : "Changes"))"
@@ -448,21 +458,35 @@ private struct StashFiles: Identifiable {
 }
 
 /// Unstaged changes the user asked to throw away, waiting for confirmation.
-private enum DiscardRequest {
+enum DiscardRequest: Hashable {
     case all
     case file(String, isUntracked: Bool)
+    /// Several files, and how many of them are untracked.
+    case files([String], untracked: Int)
+
+    /// The unstaged changes to some files of the working copy: one file
+    /// by name, several by their number.
+    init(_ paths: [String], in entries: [StatusEntry]) {
+        let untracked = Set(entries.filter { $0.unstaged == .untracked }.map(\.path))
+        if paths.count == 1 {
+            self = .file(paths[0], isUntracked: untracked.contains(paths[0]))
+        } else {
+            self = .files(paths, untracked: paths.count { untracked.contains($0) })
+        }
+    }
 
     var title: String {
         switch self {
         case .all: "Discard All Changes?"
         case .file(let path, _): "Discard Changes to “\(path.splitPath.name)”?"
+        case .files(let paths, _): "Discard Changes to \(paths.count.formatted()) Files?"
         }
     }
 
     var button: String {
         switch self {
         case .all: "Discard All Changes"
-        case .file: "Discard Changes"
+        case .file, .files: "Discard Changes"
         }
     }
 
@@ -474,7 +498,22 @@ private enum DiscardRequest {
             "“\(path)” is not tracked, so all of it is lost. \(Platform.untrackedDiscardNote)"
         case .file(let path, false):
             "The unstaged changes to “\(path)” are lost and cannot be recovered. Staged changes are kept."
+        case .files(let paths, 0):
+            "The unstaged changes to \(Self.list(paths)) are lost and cannot be recovered. Staged changes are kept."
+        case .files(let paths, let untracked) where untracked == paths.count:
+            "\(Self.list(paths)) are not tracked, so all of each is lost. \(Platform.untrackedDiscardNote)"
+        case .files(let paths, let untracked):
+            "The unstaged changes to \(Self.list(paths)) are lost and cannot be recovered. Staged changes are kept. "
+                + (untracked == 1 ? "One of the files is not tracked, so all of it is lost. "
+                    : "\(untracked.formatted()) of the files are not tracked, so all of each is lost. ")
+                + Platform.untrackedDiscardNote
         }
+    }
+
+    /// The first few files by name, and how many more there are.
+    static func list(_ paths: [String]) -> String {
+        paths.prefix(5).map { "“\($0)”" }.joined(separator: ", ")
+            + (paths.count > 5 ? " and \((paths.count - 5).formatted()) more" : "")
     }
 }
 
