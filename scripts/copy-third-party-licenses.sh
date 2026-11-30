@@ -15,6 +15,8 @@
 # and NOTICE files. Xcode keeps package checkouts in DerivedData, which this
 # sandboxed phase cannot read without naming every path, so copies live in
 # Vendor/ThirdPartyLicenses; a test checks them against the checkouts.
+# swift-nio-ssh is not fetched but kept, changed, in Vendor/swift-nio-ssh; its
+# licence copy is checked against that.
 #
 # Only what the binary actually contains is listed.
 #

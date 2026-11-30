@@ -485,6 +485,7 @@ extension SSHPrivateKey {
         case .ecdsaP256: NIOSSHPrivateKey(p256Key: try! .init(rawRepresentation: rawRepresentation))
         case .ecdsaP384: NIOSSHPrivateKey(p384Key: try! .init(rawRepresentation: rawRepresentation))
         case .ecdsaP521: NIOSSHPrivateKey(p521Key: try! .init(rawRepresentation: rawRepresentation))
+        case .rsa: try! NIOSSHPrivateKey(rsaKey: RSAKey.privateKey(pkcs1: rawRepresentation))
         }
     }
 }

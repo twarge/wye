@@ -3933,7 +3933,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "The comment is how the key is named on the hosting service. Choose an ECDSA key where Ed25519 keys are not accepted." : {
+    "The comment is how the key is named on the hosting service. Choose an ECDSA or RSA key where Ed25519 keys are not accepted." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -4053,7 +4053,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "This is not an Ed25519 or ECDSA public key." : {
+    "This is not an Ed25519, ECDSA or RSA public key." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },

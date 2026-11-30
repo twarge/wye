@@ -129,11 +129,29 @@ struct SSHKeysSection: View {
     }
 }
 
-/// Makes a new key: Ed25519 unless an ECDSA one is asked for.
+/// What New SSH Key can make: a kind of key, and for RSA a length.
+private struct NewSSHKeyChoice: Hashable {
+    var kind: SSHKeyKind
+    var rsaLength = 0
+
+    static let ed25519 = NewSSHKeyChoice(kind: .ed25519)
+    static let all: [NewSSHKeyChoice] = SSHKeyKind.allCases.flatMap { kind in
+        kind == .rsa
+            ? SSHKeyKind.rsaLengths.map { NewSSHKeyChoice(kind: kind, rsaLength: $0) }
+            : [NewSSHKeyChoice(kind: kind)]
+    }
+
+    var title: String {
+        kind == .rsa ? "\(kind.displayName) \(rsaLength)" : kind.displayName
+    }
+}
+
+/// Makes a new key: Ed25519 unless an ECDSA or RSA one is asked for.
 private struct NewSSHKeySheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var comment = ""
-    @State private var kind = SSHKeyKind.ed25519
+    @State private var choice = NewSSHKeyChoice.ed25519
+    @State private var isWorking = false
     @State private var created: StoredSSHKey?
     @State private var error: Notice?
 
@@ -151,15 +169,15 @@ private struct NewSSHKeySheet: View {
                     }
                 } else {
                     Section {
-                        Picker("Kind", selection: $kind) {
-                            ForEach(SSHKeyKind.allCases, id: \.self) { kind in
-                                Text(verbatim: kind.displayName).tag(kind)
+                        Picker("Kind", selection: $choice) {
+                            ForEach(NewSSHKeyChoice.all, id: \.self) { choice in
+                                Text(verbatim: choice.title).tag(choice)
                             }
                         }
                         TextField("Comment", text: $comment)
                             .autocorrectionDisabled()
                     } footer: {
-                        Text("The comment is how the key is named on the hosting service. Choose an ECDSA key where Ed25519 keys are not accepted.")
+                        Text("The comment is how the key is named on the hosting service. Choose an ECDSA or RSA key where Ed25519 keys are not accepted.")
                     }
                 }
             }
@@ -171,6 +189,7 @@ private struct NewSSHKeySheet: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Create") { create() }
+                            .disabled(isWorking)
                     }
                 } else {
                     ToolbarItem(placement: .confirmationAction) {
@@ -185,11 +204,19 @@ private struct NewSSHKeySheet: View {
     }
 
     private func create() {
-        do {
-            let key = SSHPrivateKey.generate(kind, comment: comment.trimmingCharacters(in: .whitespacesAndNewlines))
-            created = try SSHKeyStore.shared.add(key)
-        } catch {
-            self.error = Notice(error)
+        let choice = choice, comment = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        isWorking = true
+        Task {
+            // Finding an RSA key's primes takes a moment, so off the main actor.
+            let key = await Task.detached {
+                SSHPrivateKey.generate(choice.kind, rsaLength: choice.rsaLength, comment: comment)
+            }.value
+            isWorking = false
+            do {
+                created = try SSHKeyStore.shared.add(key)
+            } catch {
+                self.error = Notice(error)
+            }
         }
     }
 }

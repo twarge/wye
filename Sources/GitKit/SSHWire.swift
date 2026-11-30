@@ -68,4 +68,14 @@ struct SSHWireWriter {
     mutating func write(string: String) {
         write(string: Data(string.utf8))
     }
+
+    /// A positive big-endian number as an `mpint`: no leading zeros, but a
+    /// zero byte in front when the top bit is set, or it would read as negative.
+    mutating func write(mpint magnitude: Data) {
+        var bytes = Data(magnitude.drop { $0 == 0 })
+        if let first = bytes.first, first & 0x80 != 0 {
+            bytes.insert(0, at: 0)
+        }
+        write(string: bytes)
+    }
 }

@@ -7,11 +7,14 @@ Tick an item when it lands on main.
 
 - [x] Fetch, pull and push over HTTPS, with progress and cancellation.
 - [x] Credentials: personal access tokens stored in the Keychain.
-- [x] SSH remotes (`ssh://` and `user@host:path`), with Ed25519 and ECDSA
+- [x] SSH remotes (`ssh://` and `user@host:path`), with Ed25519, ECDSA and RSA
       keys created or imported in the app and kept in the Keychain, and
       host keys checked against Wye's own known hosts. libgit2 is still built
       without SSH: the connection is made in Swift (swift-nio-ssh on
-      CryptoKit) and plugged into libgit2 as a transport. RSA keys don't work.
+      CryptoKit) and plugged into libgit2 as a transport. RSA keys, which
+      swift-nio-ssh does not have, are added to a copy of it kept in
+      Vendor/swift-nio-ssh, on the Security framework; only the SHA-2
+      signatures (`rsa-sha2-256`, `rsa-sha2-512`), and no key under 2048 bits.
 - [x] Clone, into a chosen folder on macOS and into Documents on iOS.
 - [x] Add, rename and remove remotes; track a remote branch on checkout.
 - [x] Pull by merge, rebase or fast-forward only, with autostash; sync;

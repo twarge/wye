@@ -40,7 +40,7 @@ import Testing
         try (existing + line).write(to: file, atomically: true, encoding: .utf8)
     }
 
-    @Test(arguments: 0..<4)
+    @Test(arguments: 0..<5)
     func ssh_keygenAcceptsWyesSignatures(_ index: Int) throws {
         defer { cleanUp() }
         let key = try makeKey(SSHKeyTests.kinds[index].options)
@@ -58,7 +58,7 @@ import Testing
         #expect(try SSHSignature.verify(signature, message: message).isValid)
     }
 
-    @Test(arguments: 0..<4)
+    @Test(arguments: 0..<5)
     func wyeVerifiesSsh_keygensSignatures(_ index: Int) throws {
         defer { cleanUp() }
         let key = try makeKey(SSHKeyTests.kinds[index].options)
@@ -75,7 +75,7 @@ import Testing
         }
     }
 
-    @Test(arguments: [["-t", "ed25519"], ["-t", "ecdsa", "-b", "256"]])
+    @Test(arguments: [["-t", "ed25519"], ["-t", "ecdsa", "-b", "256"], ["-t", "rsa", "-b", "2048"]])
     func gitVerifiesCommitsWyeSigns(_ options: [String]) async throws {
         defer { cleanUp() }
         let key = try makeKey(options)

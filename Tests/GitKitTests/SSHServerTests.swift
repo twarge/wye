@@ -17,11 +17,12 @@ final class LocalSSHServer: @unchecked Sendable {
     let clientKey: SSHPrivateKey
     private var process = pid_t()
 
-    init() throws {
+    /// `hostKey` and `clientKey` are ssh-keygen's options for each key.
+    init(hostKey hostOptions: [String] = ["-t", "ed25519"], clientKey clientOptions: [String] = ["-t", "ed25519"]) throws {
         folder = try TemporaryFolder()
         let url = folder.url
-        try folder.keygen("host_key", ["-t", "ed25519"], comment: "host")
-        let client = try folder.keygen("client_key", ["-t", "ed25519"], comment: "client")
+        try folder.keygen("host_key", hostOptions, comment: "host")
+        let client = try folder.keygen("client_key", clientOptions, comment: "client")
         clientKey = try SSHPrivateKey(openSSHPrivateKey: client)
         hostKey = try SSHPublicKey(openSSH: try folder.read("host_key.pub"))
         try FileManager.default.copyItem(at: url.appending(path: "client_key.pub"), to: url.appending(path: "authorized_keys"))
@@ -279,6 +280,47 @@ struct SSHServerTests {
         let pushed = try await repository.push(credentials: credentials())
         #expect(pushed.reference == "refs/heads/main")
         #expect(try git(["rev-parse", "main"], in: remote) == ours)
+    }
+
+    /// A server whose only host key is RSA, and a user whose key is: the
+    /// host key is checked and the login signed with `rsa-sha2-512`.
+    @Test func rsaHostAndUserKeysWork() async throws {
+        defer { finish() }
+        let rsa = try LocalSSHServer(hostKey: ["-t", "rsa", "-b", "3072"], clientKey: ["-t", "rsa", "-b", "2048"])
+        defer { rsa.stop() }
+        #expect(rsa.hostKey.kind == .rsa)
+        #expect(rsa.clientKey.kind == .rsa)
+        let credentials = TestCredentials(keys: [rsa.clientKey], knownHosts: knownHosts)
+        let local = work.url.appending(path: "rsa")
+
+        await #expect(throws: RemoteError.unknownHostKey(rsa.presentedHostKey)) {
+            _ = try await Repository.clone(from: rsa.url(remote), to: local, credentials: credentials)
+        }
+        #expect(rsa.presentedHostKey.fingerprint == (try rsa.folder.fingerprint("host_key.pub")))
+        try knownHosts.trust(rsa.presentedHostKey)
+
+        // Another RSA key is turned away; the right one gets in.
+        let user = rsa.user
+        await #expect(throws: RemoteError.sshKeysRejected(host: "127.0.0.1", username: user)) {
+            let stranger = TestCredentials(keys: [.generate(.rsa, rsaLength: 3072, comment: "")], knownHosts: knownHosts)
+            _ = try await Repository.clone(from: rsa.url(remote), to: local, credentials: stranger)
+        }
+        let repository = try await Repository.clone(from: rsa.url(remote), to: local, credentials: credentials)
+        try git(["config", "user.name", "Local"], in: local)
+        try git(["config", "user.email", "local@example.com"], in: local)
+        try "rsa\n".write(to: local.appending(path: "rsa.txt"), atomically: true, encoding: .utf8)
+        try git(["add", "rsa.txt"], in: local)
+        try git(["commit", "--quiet", "-m", "Over RSA"], in: local)
+        _ = try await repository.push(credentials: credentials)
+        #expect(try git(["rev-parse", "main"], in: remote) == (try git(["rev-parse", "HEAD"], in: local)))
+        try await repository.fetch(credentials: credentials)
+
+        // The same key under another host key of its kind is a mismatch.
+        let other = SSHPrivateKey.generate(.rsa, rsaLength: 3072, comment: "").publicKey
+        try knownHosts.trust(SSHHostKey(host: "127.0.0.1", port: rsa.port, publicKey: other))
+        await #expect(throws: RemoteError.hostKeyChanged(rsa.presentedHostKey, known: other)) {
+            try await repository.fetch(credentials: credentials)
+        }
     }
 
     /// Over a network a fetch's tags come along with the commits it brings,

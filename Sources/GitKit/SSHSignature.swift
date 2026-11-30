@@ -22,8 +22,11 @@ public enum SSHSignature {
         let hashAlgorithm = "sha512"
         let signed = signedData(message, namespace: namespace, hashAlgorithm: hashAlgorithm)
         var signature = SSHWireWriter()
-        signature.write(string: key.kind.algorithm)
+        // An RSA signature is named for its hash, not for the key.
+        signature.write(string: key.kind == .rsa ? RSAKey.Hash.sha512.rawValue : key.kind.algorithm)
         switch key.kind {
+        case .rsa:
+            signature.write(string: try RSAKey.sign(signed, pkcs1: key.rawRepresentation, hash: .sha512))
         case .ed25519:
             let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: key.rawRepresentation)
             signature.write(string: try privateKey.signature(for: signed))
@@ -79,11 +82,22 @@ public enum SSHSignature {
         var signatureReader = SSHWireReader(try reader.readString())
         let signatureAlgorithm = try signatureReader.readText()
         let signatureBytes = try signatureReader.readString()
-        guard signatureAlgorithm == publicKey.algorithm, let kind = publicKey.kind else {
+        guard let kind = publicKey.kind else { throw SSHSignatureError.unsupportedKey(signatureAlgorithm) }
+        // An RSA key signs under the name of a hash; the SHA-1 scheme, which
+        // has the key's own name, is not accepted.
+        let rsaHash = kind == .rsa ? RSAKey.Hash(rawValue: signatureAlgorithm) : nil
+        guard kind == .rsa ? rsaHash != nil : signatureAlgorithm == publicKey.algorithm else {
             throw SSHSignatureError.unsupportedKey(signatureAlgorithm)
         }
         let signed = signedData(message, namespace: namespace, hashAlgorithm: hashAlgorithm)
-        let isValid = (try? isValidSignature(signatureBytes, kind: kind, keyBlob: keyBlob, over: signed)) ?? false
+        let isValid: Bool
+        if let rsaHash {
+            isValid = RSAKey.PublicNumbers(sshBlob: keyBlob).map {
+                RSAKey.isValid(signatureBytes, for: signed, key: $0, hash: rsaHash)
+            } ?? false
+        } else {
+            isValid = (try? isValidSignature(signatureBytes, kind: kind, keyBlob: keyBlob, over: signed)) ?? false
+        }
         return Verification(publicKey: publicKey, isValid: isValid)
     }
 
@@ -129,7 +143,7 @@ public enum SSHSignature {
         case .ecdsaP521:
             return try P521.Signing.PublicKey(x963Representation: point)
                 .isValidSignature(try P521.Signing.ECDSASignature(rawRepresentation: raw), for: signed)
-        case .ed25519:
+        case .ed25519, .rsa:
             return false
         }
     }
@@ -138,19 +152,9 @@ public enum SSHSignature {
     private static func ecdsaBlob(_ raw: Data) -> Data {
         let half = raw.count / 2
         var writer = SSHWireWriter()
-        writer.write(string: mpint(raw.prefix(half)))
-        writer.write(string: mpint(raw.suffix(half)))
+        writer.write(mpint: raw.prefix(half))
+        writer.write(mpint: raw.suffix(half))
         return writer.data
-    }
-
-    /// A positive big-endian number as an `mpint`: no leading zeros, but a
-    /// zero byte in front when the top bit is set, or it would read as negative.
-    private static func mpint(_ bytes: Data) -> Data {
-        var bytes = Data(bytes.drop { $0 == 0 })
-        if let first = bytes.first, first & 0x80 != 0 {
-            bytes.insert(0, at: 0)
-        }
-        return bytes
     }
 
     /// Base64 in lines of 70 characters between the markers, as ssh-keygen writes it.

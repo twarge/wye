@@ -15,10 +15,11 @@ import Testing
         (["-t", "ed25519"], .ed25519),
         (["-t", "ecdsa", "-b", "256"], .ecdsaP256),
         (["-t", "ecdsa", "-b", "384"], .ecdsaP384),
-        (["-t", "ecdsa", "-b", "521"], .ecdsaP521)
+        (["-t", "ecdsa", "-b", "521"], .ecdsaP521),
+        (["-t", "rsa", "-b", "3072"], .rsa)
     ]
 
-    @Test(arguments: 0..<4)
+    @Test(arguments: 0..<5)
     func importsUnencryptedKeys(_ index: Int) throws {
         defer { folder.remove() }
         let (options, kind) = Self.kinds[index]
@@ -33,7 +34,7 @@ import Testing
         #expect(key.publicKey.fingerprint == (try folder.fingerprint("key.pub")))
     }
 
-    @Test(arguments: 0..<4)
+    @Test(arguments: 0..<5)
     func importsPassphraseProtectedKeys(_ index: Int) throws {
         defer { folder.remove() }
         let (options, kind) = Self.kinds[index]
@@ -69,15 +70,73 @@ import Testing
         #expect(key.publicKey.fingerprint == (try folder.fingerprint("key.pub")))
     }
 
-    @Test func rsaKeysAreRecognisedAndRefused() throws {
+    @Test(arguments: [2048, 4096])
+    func importsRSAKeysOfOtherLengths(_ bits: Int) throws {
         defer { folder.remove() }
-        let plain = try folder.keygen("plain", ["-t", "rsa", "-b", "2048"])
-        #expect(throws: SSHKeyError.rsaNotSupported) { try SSHPrivateKey(openSSHPrivateKey: plain) }
-        // Known before any passphrase is asked for.
-        let encrypted = try folder.keygen("encrypted", ["-t", "rsa", "-b", "2048", "-a", "2"], passphrase: "secret")
-        #expect(throws: SSHKeyError.rsaNotSupported) { try SSHPrivateKey(openSSHPrivateKey: encrypted) }
+        let text = try folder.keygen("key", ["-t", "rsa", "-b", "\(bits)"], comment: "me@example")
+        let key = try SSHPrivateKey(openSSHPrivateKey: text)
+        #expect(key.kind == .rsa)
+        #expect(key.publicKey.bitCount == bits)
+        #expect(key.publicKey.displayName == "RSA \(bits)")
+        #expect(key.openSSHPublicKey == (try folder.read("key.pub")))
+        #expect(key.publicKey.fingerprint == (try folder.fingerprint("key.pub")))
+    }
+
+    @Test func importsRSAKeysInTheOlderPEMFormats() throws {
+        defer { folder.remove() }
         let pem = try folder.keygen("pem", ["-t", "rsa", "-b", "2048", "-m", "PEM"])
-        #expect(throws: SSHKeyError.rsaNotSupported) { try SSHPrivateKey(openSSHPrivateKey: pem) }
+        #expect(pem.hasPrefix("-----BEGIN RSA PRIVATE KEY-----"))
+        #expect(try SSHPrivateKey.isEncrypted(openSSHPrivateKey: pem) == false)
+        let key = try SSHPrivateKey(openSSHPrivateKey: pem)
+        #expect(key.kind == .rsa)
+        #expect(key.publicKey.fingerprint == (try folder.fingerprint("pem.pub")))
+
+        let pkcs8 = try folder.keygen("pkcs8", ["-t", "rsa", "-b", "2048", "-m", "PKCS8"])
+        #expect(pkcs8.hasPrefix("-----BEGIN PRIVATE KEY-----"))
+        #expect(try SSHPrivateKey(openSSHPrivateKey: pkcs8).publicKey.fingerprint == (try folder.fingerprint("pkcs8.pub")))
+
+        // PEM's own encryption is not read; the key says so rather than fail oddly.
+        let encrypted = try folder.keygen("encrypted", ["-t", "rsa", "-b", "2048", "-m", "PEM"], passphrase: "secret")
+        #expect(try SSHPrivateKey.isEncrypted(openSSHPrivateKey: encrypted))
+        #expect(throws: SSHKeyError.unsupportedEncryption("PEM encryption")) {
+            try SSHPrivateKey(openSSHPrivateKey: encrypted, passphrase: "secret")
+        }
+    }
+
+    @Test func rsaKeysTooShortToBeSafeAreRefused() throws {
+        defer { folder.remove() }
+        let plain = try folder.keygen("plain", ["-t", "rsa", "-b", "1024"])
+        #expect(throws: SSHKeyError.rsaKeyTooShort(bits: 1024)) { try SSHPrivateKey(openSSHPrivateKey: plain) }
+        // Known before any passphrase is asked for.
+        let encrypted = try folder.keygen("encrypted", ["-t", "rsa", "-b", "1024", "-a", "2"], passphrase: "secret")
+        #expect(throws: SSHKeyError.rsaKeyTooShort(bits: 1024)) { try SSHPrivateKey(openSSHPrivateKey: encrypted) }
+        let pem = try folder.keygen("pem", ["-t", "rsa", "-b", "1024", "-m", "PEM"])
+        #expect(throws: SSHKeyError.rsaKeyTooShort(bits: 1024)) { try SSHPrivateKey(openSSHPrivateKey: pem) }
+    }
+
+    /// The two exponents PKCS #1 wants and OpenSSH's file leaves out.
+    @Test func reducesNumbersTooBigForAnInteger() {
+        func bytes(_ hex: String) -> Data {
+            Data(stride(from: 0, to: hex.count, by: 2).map {
+                UInt8(hex.dropFirst($0).prefix(2), radix: 16)!
+            })
+        }
+        // 0x0123456789abcdef0123456789abcdef mod 0xfedcba9876543211.
+        #expect(BigNumber.remainder(bytes("0123456789abcdef0123456789abcdef"), dividedBy: bytes("fedcba9876543211"))
+                == bytes("7e34fce968301c9c"))
+        #expect(BigNumber.remainder(bytes("ff"), dividedBy: bytes("0100")) == bytes("ff"))
+        #expect(BigNumber.remainder(bytes("0100"), dividedBy: bytes("10")) == Data())
+        #expect(BigNumber.remainder(bytes("0100"), dividedBy: bytes("00")) == nil)
+        #expect(BigNumber.minusOne(bytes("010000")) == bytes("00ffff"))
+    }
+
+    @Test(arguments: SSHKeyKind.rsaLengths)
+    func generatedRSAKeysHaveTheLengthAskedFor(_ bits: Int) throws {
+        defer { folder.remove() }
+        let key = SSHPrivateKey.generate(.rsa, rsaLength: bits, comment: "")
+        #expect(key.publicKey.bitCount == bits)
+        try key.openSSHPublicKey.write(to: folder.url.appending(path: "generated.pub"), atomically: true, encoding: .utf8)
+        #expect(try runTool("/usr/bin/ssh-keygen", ["-l", "-f", "generated.pub"], in: folder.url).hasPrefix("\(bits) SHA256:"))
     }
 
     @Test func refusesWhatIsNotAKey() {

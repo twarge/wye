@@ -9,7 +9,8 @@ Wye is built for the App Store, so it runs in the sandbox and does not use
 the `git` command line tool. Everything goes through
 [libgit2](https://libgit2.org), compiled from source into the app. SSH
 connections are made in Swift with
-[SwiftNIO SSH](https://github.com/apple/swift-nio-ssh), on CryptoKit.
+[SwiftNIO SSH](https://github.com/apple/swift-nio-ssh), on CryptoKit and,
+for RSA keys, the Security framework.
 
 ## What works
 
@@ -45,10 +46,9 @@ connections are made in Swift with
   fetching, publish and delete tags and remote branches, open remotes,
   branches and commits on their website and start pull requests there;
   access tokens kept in the Keychain.
-- **SSH:** `ssh://` and `user@host:path` remotes, logging in with Ed25519 or
-  ECDSA keys created in Wye or imported from an OpenSSH key file, kept in
-  the Keychain; unknown or changed host keys are shown before connecting.
-  RSA keys are not supported.
+- **SSH:** `ssh://` and `user@host:path` remotes, logging in with Ed25519,
+  ECDSA or RSA keys created in Wye or imported from an OpenSSH key file, kept
+  in the Keychain; unknown or changed host keys are shown before connecting.
 - **Every repository at once:** the list of repositories says, on each
   one's row, what is not committed or pushed there, what there is to pull,
   on the checked-out branch or another, whether the checks of an active

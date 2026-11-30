@@ -3,7 +3,7 @@ internal import Crypto
 import Foundation
 
 /// OpenSSH's private key file, `openssh-key-v1` in a PEM-style armour, as
-/// `ssh-keygen` writes it. Older PEM files of ECDSA keys are read too.
+/// `ssh-keygen` writes it. Older PEM files of ECDSA and RSA keys are read too.
 enum OpenSSHPrivateKeyFile {
     private static let begin = "-----BEGIN OPENSSH PRIVATE KEY-----"
     private static let end = "-----END OPENSSH PRIVATE KEY-----"
@@ -59,11 +59,22 @@ enum OpenSSHPrivateKeyFile {
             let scalar = try reader.readUnsignedMPInt()
             guard scalar.count <= kind.privateKeyLength else { throw SSHKeyError.invalidFormat }
             raw = Data(repeating: 0, count: kind.privateKeyLength - scalar.count) + scalar
+        case .rsa:
+            // n, e, d, then the inverse of q modulo p, then p and q.
+            let modulus = try reader.readUnsignedMPInt(), publicExponent = try reader.readUnsignedMPInt()
+            let privateExponent = try reader.readUnsignedMPInt(), coefficient = try reader.readUnsignedMPInt()
+            let prime1 = try reader.readUnsignedMPInt(), prime2 = try reader.readUnsignedMPInt()
+            raw = try RSAKey.pkcs1(
+                modulus: modulus, publicExponent: publicExponent, privateExponent: privateExponent,
+                prime1: prime1, prime2: prime2, coefficient: coefficient
+            )
         }
         let comment = (try? reader.readText()) ?? ""
         let key: SSHPrivateKey
         do {
             key = try SSHPrivateKey(kind: kind, rawRepresentation: raw, comment: comment)
+        } catch let error as SSHKeyError where error.isRSAKeyTooShort {
+            throw error
         } catch {
             throw SSHKeyError.invalidFormat
         }
@@ -72,9 +83,6 @@ enum OpenSSHPrivateKeyFile {
     }
 
     private static func unsupported(_ algorithm: String) -> SSHKeyError {
-        if algorithm == "ssh-rsa" || algorithm.hasPrefix("rsa-") || algorithm.hasPrefix("ssh-rsa-") {
-            return .rsaNotSupported
-        }
         if algorithm.hasPrefix("sk-") { return .unsupportedKind("security key") }
         if algorithm == "ssh-dss" { return .unsupportedKind("DSA") }
         return .unsupportedKind(algorithm)
@@ -82,7 +90,6 @@ enum OpenSSHPrivateKeyFile {
 
     private static func envelope(_ text: String) throws -> Envelope {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.contains("BEGIN RSA PRIVATE KEY") { throw SSHKeyError.rsaNotSupported }
         guard let start = trimmed.range(of: begin), let stop = trimmed.range(of: end),
               start.upperBound <= stop.lowerBound else { throw SSHKeyError.invalidFormat }
         let body = trimmed[start.upperBound..<stop.lowerBound].filter { !$0.isWhitespace }
@@ -100,6 +107,9 @@ enum OpenSSHPrivateKeyFile {
         let algorithm = try publicReader.readText()
         // Known before any passphrase is asked for.
         guard SSHKeyKind(algorithm: algorithm) != nil else { throw unsupported(algorithm) }
+        if let numbers = RSAKey.PublicNumbers(sshBlob: publicBlob), numbers.bitCount < RSAKey.minimumBits {
+            throw SSHKeyError.rsaKeyTooShort(bits: numbers.bitCount)
+        }
         let encrypted = try reader.readString()
         return Envelope(
             cipher: cipher, kdf: kdf, kdfOptions: kdfOptions,
@@ -170,22 +180,30 @@ enum OpenSSHPrivateKeyFile {
 
     // MARK: Legacy PEM
 
-    /// An ECDSA key in the PEM files older `ssh-keygen` wrote, or a PKCS #8
-    /// one. `nil` when the text is not PEM of that kind.
+    /// An ECDSA or RSA key in the PEM files older `ssh-keygen` wrote, or a
+    /// PKCS #8 one. `nil` when the text is not PEM of that kind.
     private static func readLegacyPEM(
         _ text: String, passphrase: String?, checkOnly: Bool
     ) throws -> (isEncrypted: Bool, key: SSHPrivateKey?)? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("-----BEGIN RSA PRIVATE KEY-----") { throw SSHKeyError.rsaNotSupported }
         if trimmed.hasPrefix("-----BEGIN DSA PRIVATE KEY-----") { throw SSHKeyError.unsupportedKind("DSA") }
         let isEC = trimmed.hasPrefix("-----BEGIN EC PRIVATE KEY-----")
+        let isRSA = trimmed.hasPrefix("-----BEGIN RSA PRIVATE KEY-----")
         let isPKCS8 = trimmed.hasPrefix("-----BEGIN PRIVATE KEY-----")
-        if trimmed.hasPrefix("-----BEGIN ENCRYPTED PRIVATE KEY-----") || (isEC && trimmed.contains("Proc-Type: 4,ENCRYPTED")) {
+        if trimmed.hasPrefix("-----BEGIN ENCRYPTED PRIVATE KEY-----")
+            || ((isEC || isRSA) && trimmed.contains("Proc-Type: 4,ENCRYPTED")) {
             if checkOnly { return (true, nil) }
             throw SSHKeyError.unsupportedEncryption("PEM encryption")
         }
-        guard isEC || isPKCS8 else { return nil }
+        guard isEC || isRSA || isPKCS8 else { return nil }
         if checkOnly { return (false, nil) }
+        // PKCS #1's RSAPrivateKey itself, or one wrapped in PKCS #8.
+        if isRSA {
+            return (false, try rsaKey(pkcs1: try pemBody(trimmed)))
+        }
+        if isPKCS8, let pkcs1 = try? RSAKey.pkcs1(fromPKCS8: try pemBody(trimmed)) {
+            return (false, try rsaKey(pkcs1: pkcs1))
+        }
         if isEC, let key = try sec1Key(trimmed) {
             return (false, key)
         }
@@ -198,8 +216,23 @@ enum OpenSSHPrivateKeyFile {
         if let key = try? P521.Signing.PrivateKey(pemRepresentation: trimmed) {
             return (false, try SSHPrivateKey(kind: .ecdsaP521, rawRepresentation: key.rawRepresentation))
         }
-        // A PKCS #8 file of an RSA key, most likely; nothing Wye can use.
-        throw isPKCS8 ? SSHKeyError.rsaNotSupported : SSHKeyError.invalidFormat
+        throw SSHKeyError.invalidFormat
+    }
+
+    private static func pemBody(_ pem: String) throws -> Data {
+        let body = pem.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("-----") }.joined()
+        guard let der = Data(base64Encoded: body) else { throw SSHKeyError.invalidFormat }
+        return der
+    }
+
+    private static func rsaKey(pkcs1: Data) throws -> SSHPrivateKey {
+        do {
+            return try SSHPrivateKey(kind: .rsa, rawRepresentation: pkcs1)
+        } catch let error as SSHKeyError where error.isRSAKeyTooShort {
+            throw error
+        } catch {
+            throw SSHKeyError.invalidFormat
+        }
     }
 
     /// SEC 1's ECPrivateKey, `SEQUENCE { INTEGER 1, OCTET STRING key, … }`.

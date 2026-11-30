@@ -19,9 +19,12 @@ let package = Package(
     ],
     dependencies: [
         // SSH remotes: the protocol in Swift, over Network.framework, with
-        // the primitives from CryptoKit. libgit2 is built without SSH.
+        // the primitives from CryptoKit and, for RSA, the Security framework.
+        // libgit2 is built without SSH.
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.105.0"),
-        .package(url: "https://github.com/apple/swift-nio-ssh.git", from: "0.15.1"),
+        // SwiftNIO SSH 0.15.1 with RSA keys added, which the package does
+        // not have: see Vendor/swift-nio-ssh/README.md.
+        .package(path: "Vendor/swift-nio-ssh"),
         .package(url: "https://github.com/apple/swift-nio-transport-services.git", from: "1.28.0"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "5.1.1")
     ],

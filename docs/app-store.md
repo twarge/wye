@@ -219,11 +219,14 @@ next upload.** What is in the app now:
 
 - The SSH protocol (key exchange, encrypted transport, public-key login) is
   implemented inside the app by swift-nio-ssh, Apple's open-source Swift
-  package. libgit2 is still built without SSH, libssh2 or OpenSSL.
+  package, in a copy kept in Vendor/swift-nio-ssh with RSA keys added to it.
+  libgit2 is still built without SSH, libssh2 or OpenSSL.
 - Every cryptographic primitive it uses comes from the operating system's
   CryptoKit, through swift-crypto (which on Apple platforms only forwards to
   CryptoKit; its BoringSSL copy is not compiled): AES-GCM, Curve25519 and
-  NIST-curve ECDH, Ed25519 and ECDSA signatures, SHA-2.
+  NIST-curve ECDH, Ed25519 and ECDSA signatures, SHA-2. RSA signatures
+  (PKCS #1 v1.5 with SHA-256 or SHA-512) and RSA key generation come from
+  the Security framework (`SecKey`), not from swift-crypto's BoringSSL.
 - One algorithm is the app's own: bcrypt_pbkdf (on a small Blowfish), used
   only to decrypt a passphrase-protected private key file the user imports.
   AES-CTR for that comes from the system's CommonCrypto.

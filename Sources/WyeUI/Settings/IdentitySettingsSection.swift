@@ -246,7 +246,7 @@ private struct SignerEditor: View {
                         .noAutocapitalization()
                 } footer: {
                     if !publicKey.isEmpty, signer.key == nil {
-                        Text("This is not an Ed25519 or ECDSA public key.")
+                        Text("This is not an Ed25519, ECDSA or RSA public key.")
                             .foregroundStyle(.red)
                     }
                 }
