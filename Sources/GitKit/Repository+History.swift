@@ -67,6 +67,9 @@ public struct HistoryStart: Sendable {
     public var commits: [Commit]
     /// See `Repository.mainLine(of:options:)`.
     public var mainLine: OID?
+    /// The lost commits it lists, when asked to: those only a reflog still
+    /// leads to. See `Repository.openHistory`.
+    public var lost: Set<OID> = []
 }
 
 /// Owns a libgit2 revision walk.
@@ -88,6 +91,9 @@ final class Walk {
     /// files in. The walk reaches them through the stash and they are
     /// passed over: a stash is one commit to whoever reads the history.
     var stashParts: Set<OID> = []
+    /// The lost commits, in a history that lists them: those a reflog
+    /// leads to and no branch, tag or stash does.
+    var lost: Set<OID> = []
 
     init(pointer: OpaquePointer) {
         self.pointer = pointer
@@ -106,10 +112,20 @@ extension Repository {
     /// `showingStashes` lists each stash too, in a history of every
     /// reference that is not kept to chosen ones: as one commit whose only
     /// parent is the commit it was made on, like the tip of a branch.
+    ///
+    /// `showingLostCommits` lists, in the same kind of history, the commits
+    /// that only a reflog still leads to: what an amend, a rebase, a reset
+    /// or a deleted branch left behind, as `git log --reflog` does. They
+    /// are in among the others, in the walk's order, on the commits they
+    /// were made on; `lostCommits(of:)` says which they are.
     public func openHistory(
-        _ scope: HistoryScope, options: HistoryOptions = HistoryOptions(), showingStashes: Bool = false
+        _ scope: HistoryScope, options: HistoryOptions = HistoryOptions(), showingStashes: Bool = false,
+        showingLostCommits: Bool = false
     ) throws -> HistoryCursor {
-        let walk = try makeWalk(scope, sorting: options.sorting, options: options, showingStashes: showingStashes)
+        let walk = try makeWalk(
+            scope, sorting: options.sorting, options: options, showingStashes: showingStashes,
+            showingLostCommits: showingLostCommits
+        )
         if options.firstParentOnly {
             try check(git_revwalk_simplify_first_parent(walk.pointer))
             walk.firstParentOnly = true
@@ -124,17 +140,28 @@ extension Repository {
     /// its top, in one turn. `previous` is closed, for a history read again.
     public func startHistory(
         _ scope: HistoryScope, options: HistoryOptions = HistoryOptions(), limit: Int,
-        closing previous: HistoryCursor? = nil, showingStashes: Bool = false
+        closing previous: HistoryCursor? = nil, showingStashes: Bool = false, showingLostCommits: Bool = false
     ) throws -> HistoryStart {
         if let previous { closeHistory(previous) }
-        let cursor = try openHistory(scope, options: options, showingStashes: showingStashes)
+        let cursor = try openHistory(
+            scope, options: options, showingStashes: showingStashes, showingLostCommits: showingLostCommits
+        )
         do {
             let commits = try nextCommits(from: cursor, limit: limit)
-            return HistoryStart(cursor: cursor, commits: commits, mainLine: try? mainLine(of: scope, options: options))
+            return HistoryStart(
+                cursor: cursor, commits: commits, mainLine: try? mainLine(of: scope, options: options),
+                lost: lostCommits(of: cursor)
+            )
         } catch {
             closeHistory(cursor)
             throw error
         }
+    }
+
+    /// The lost commits a history lists: empty unless it was opened to
+    /// show them.
+    public func lostCommits(of cursor: HistoryCursor) -> Set<OID> {
+        walks[cursor]?.lost ?? []
     }
 
     /// The next commits of a history, at most `limit`. Empty once it has ended.
@@ -211,7 +238,8 @@ extension Repository {
     }
 
     private func makeWalk(
-        _ scope: HistoryScope, sorting: UInt32, options: HistoryOptions, showingStashes: Bool = false
+        _ scope: HistoryScope, sorting: UInt32, options: HistoryOptions, showingStashes: Bool = false,
+        showingLostCommits: Bool = false
     ) throws -> Walk {
         var pointer: OpaquePointer?
         try check(git_revwalk_new(&pointer, self.pointer))
@@ -232,6 +260,12 @@ extension Repository {
                     if !listed.contains(stash.id) { tips.append((stash.id, stash.time)) }
                 }
                 tips = Self.newestFirst(tips)
+            }
+            if showingLostCommits, options.includedReferences.isEmpty {
+                // After the stashes, whose commits are then not lost.
+                let lost = lostCommits(notReachableFrom: tips.map(\.id))
+                walk.lost = lost.all
+                tips = Self.newestFirst(tips + lost.tips)
             }
             for tip in tips.reversed() {
                 var id = tip.id.raw
@@ -290,6 +324,54 @@ extension Repository {
         tips.enumerated()
             .sorted { $0.element.time != $1.element.time ? $0.element.time > $1.element.time : $0.offset < $1.offset }
             .map(\.element)
+    }
+
+    /// The commits the reflogs of `HEAD` and of the local branches lead to
+    /// and `tips` do not, with those among them a reflog names, for a walk
+    /// to start from. A reflog outlives the commits it names once git has
+    /// pruned them: those are passed over. None when nothing can be read.
+    ///
+    /// At most `limit` are followed: a repository that has been rebased
+    /// for years has that many behind it.
+    private func lostCommits(
+        notReachableFrom tips: [OID], limit: Int = 20_000
+    ) -> (all: Set<OID>, tips: [(id: OID, time: Int64)]) {
+        var names = ["HEAD"]
+        var all = git_strarray()
+        if git_reference_list(&all, pointer) == 0 {
+            names += strings(in: all).filter { $0.hasPrefix("refs/heads/") }.sorted()
+            git_strarray_dispose(&all)
+        }
+        var named: [(id: OID, time: Int64)] = []
+        var seen = Set(tips)
+        for name in names {
+            for entry in (try? reflog(of: name)) ?? [] {
+                for id in [entry.newID, entry.oldID].compactMap({ $0 }) where seen.insert(id).inserted {
+                    guard let commit = try? lookupCommit(id) else { continue }
+                    named.append((id, git_commit_time(commit)))
+                    git_commit_free(commit)
+                }
+            }
+        }
+        guard !named.isEmpty else { return ([], []) }
+
+        var walk: OpaquePointer?
+        guard git_revwalk_new(&walk, pointer) == 0 else { return ([], []) }
+        defer { git_revwalk_free(walk) }
+        for entry in named {
+            var id = entry.id.raw
+            _ = git_revwalk_push(walk, &id)
+        }
+        for tip in tips {
+            var id = tip.raw
+            _ = git_revwalk_hide(walk, &id)
+        }
+        var lost: Set<OID> = []
+        var oid = git_oid()
+        while lost.count < limit, git_revwalk_next(&oid, walk) == 0 {
+            lost.insert(OID(oid))
+        }
+        return (lost, named.filter { lost.contains($0.id) })
     }
 
     /// Each stash's commit, newest first, with the commits it keeps its

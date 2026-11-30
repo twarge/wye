@@ -233,7 +233,8 @@ struct HistoryView: View {
                           showsGraph: preferences.showsGraph, columns: columns,
                           widths: preferences.columnWidths, size: rowSize,
                           isHead: row.id == headID, hasNote: history.notes.hasNote(row.id),
-                          checks: model.checks.statuses[row.id]) {
+                          checks: model.checks.statuses[row.id],
+                          isLost: history.lostCommits.contains(row.id)) {
                     Task { await history.toggleFold(of: row.id) }
                 }
                     .tag(row.id)
@@ -292,8 +293,8 @@ struct HistoryView: View {
     /// on screen.
     private func followChecks() async {
         let history = model.history, checks = model.checks
-        // Not the stashes: no hosting service has their commits.
-        let stashes = Set(model.snapshot?.stashes.map(\.id) ?? [])
+        // Not the stashes, nor the lost commits: no hosting service has them.
+        let stashes = Set(model.snapshot?.stashes.map(\.id) ?? []).union(history.lostCommits)
         let commits = history.search.isActive ? history.search.results : history.loadedCommits.filter { !stashes.contains($0.id) }
         checks.show(
             commits, tips: Set(model.refLabels.keys).subtracting(stashes),
@@ -497,6 +498,9 @@ private struct CommitRow: View {
     var hasNote = false
     /// How its checks stand on the hosting services, where any ran.
     var checks: CheckStatus?
+    /// A lost commit, which only a reflog leads to: its text is dimmed,
+    /// and the graph's lines, which run past it too, are not.
+    var isLost = false
     /// Folds or unfolds the branch a merge brought in.
     var toggleFold: () -> Void = {}
 
@@ -550,6 +554,7 @@ private struct CommitRow: View {
                 .padding(.vertical, size == .compact ? 2 : 5)
             }
         }
+        .opacity(isLost ? 0.5 : 1)
         .padding(.leading, showsGraph ? GraphCell.width(forLanes: graphWidth) + 6 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .leading) {
@@ -558,7 +563,7 @@ private struct CommitRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityValue(isHead ? "HEAD" : "")
+        .accessibilityValue(isHead ? "HEAD" : isLost ? "Lost commit" : "")
     }
 
     private var summary: some View {

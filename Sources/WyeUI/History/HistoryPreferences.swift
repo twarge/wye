@@ -49,6 +49,7 @@ final class HistoryPreferences {
         static let showsAuthor = "history.showsAuthor"
         static let showsDate = "history.showsDate"
         static let showsChecks = "history.showsChecks"
+        static let showsLostCommits = "history.showsLostCommits"
         static let hashWidth = "history.hashWidth"
         static let authorWidth = "history.authorWidth"
         static let dateWidth = "history.dateWidth"
@@ -96,6 +97,14 @@ final class HistoryPreferences {
         didSet { defaults.set(showsChecks, forKey: Key.showsChecks) }
     }
 
+    /// Whether the history of every reference lists lost commits too:
+    /// those only a reflog still leads to, dimmed among the others. For
+    /// this device alone, as something turned on to look for a commit and
+    /// off again.
+    var showsLostCommits: Bool {
+        didSet { defaults.set(showsLostCommits, forKey: Key.showsLostCommits) }
+    }
+
     /// How wide the columns are, as dragged in the header.
     var columnWidths: HistoryColumnWidths {
         didSet {
@@ -117,6 +126,7 @@ final class HistoryPreferences {
         showsAuthor = defaults.object(forKey: Key.showsAuthor) as? Bool ?? true
         showsDate = defaults.object(forKey: Key.showsDate) as? Bool ?? true
         showsChecks = defaults.object(forKey: Key.showsChecks) as? Bool ?? true
+        showsLostCommits = defaults.bool(forKey: Key.showsLostCommits)
         let standard = HistoryColumnWidths()
         func width(_ key: String, _ fallback: CGFloat) -> CGFloat {
             (defaults.object(forKey: key) as? Double).map { CGFloat($0) } ?? fallback
@@ -141,7 +151,7 @@ final class HistoryPreferences {
     /// Everything that changes the rows of a history, so it is laid out
     /// again when any of them changes.
     var layout: HistoryLayout {
-        HistoryLayout(options: options, grouping: grouping)
+        HistoryLayout(options: options, grouping: grouping, showsLostCommits: showsLostCommits)
     }
 }
 
@@ -160,6 +170,8 @@ struct HistoryColumns: Hashable {
 struct HistoryLayout: Hashable {
     var options = HistoryOptions()
     var grouping = HistoryPreferences.Grouping.none
+    /// Whether the commits only a reflog leads to are listed too.
+    var showsLostCommits = false
 }
 
 extension HistoryPreferences {

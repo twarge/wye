@@ -9,6 +9,8 @@ struct HistoryViewOptions: View {
     var body: some View {
         HistoryRowOptions()
         Toggle("First Parent Only", isOn: $preferences.firstParentOnly)
+        Toggle("Show Lost Commits (Reflog)", isOn: $preferences.showsLostCommits)
+            .help("List the commits no branch or tag leads to any more, which the reflog still remembers")
         Picker("Sort By", selection: $preferences.order) {
             Text("Date").tag(HistoryOptions.Order.date)
             Text("Topology").tag(HistoryOptions.Order.topological)

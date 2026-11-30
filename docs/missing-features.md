@@ -83,6 +83,7 @@ Each item is marked:
 | Drag a commit onto a branch to cherry-pick; drag branches to merge or rebase | Done. Every drop asks before acting. |
 | Save a commit as a patch file; export a commit's files | Done. Save as Patch writes `git format-patch`'s format; Export Files writes the commit's files to a zip, as `git archive` does, executable bits and symbolic links kept and submodules as empty folders. `export-ignore` and `export-subst` are not applied, and archives past 4 GB or 65,535 files are refused (no Zip64). |
 | Compare a commit with any other revision from its menu | Done |
+| Show lost commits in the history (`git log --reflog`) | Done. View ▸ Show Lost Commits (Reflog), also in the history's More menu, lists the commits that only the reflogs of `HEAD` and the local branches still lead to, dimmed, among the others on the commits they were made on. Not in a history kept to chosen branches, nor in a search. |
 | Reveal a reference or a search result in the full history | Done for search results, commits in one branch's history, reflog entries, `HEAD`, branches, remote branches and tags. Not from the Compare sheet's commits, which show in the history when clicked. |
 | Edit a commit's message, author or date after the fact | Done. Any commit in the current history; warns when it is already on a remote. |
 | Interactive rebase: reorder, squash, fixup, reword, drop, edit | Done. Pick, reword, squash, fixup and drop, reordered by drag or command. Merge commits in the range are flattened. |

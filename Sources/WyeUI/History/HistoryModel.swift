@@ -94,6 +94,9 @@ final class HistoryModel {
     private(set) var commitCount: Int?
     /// Whether every commit has been read.
     private(set) var isComplete = false
+    /// The lost commits among those listed, which rows show dimmed: the
+    /// ones only a reflog leads to, when the layout asks for them.
+    private(set) var lostCommits: Set<OID> = []
     /// The widest the graph gets among the rows read so far, in lanes.
     private(set) var graphWidth = 1
     /// A search of this history, which the list shows instead while active.
@@ -160,6 +163,8 @@ final class HistoryModel {
         let scope: HistoryScope
         let options: HistoryOptions
         let limit: Int
+        /// Whether the commits only a reflog leads to are listed too.
+        var showingLostCommits = false
         /// Where the history shown until now was being read, to close.
         let previous: HistoryCursor?
         fileprivate let generation: Int
@@ -169,7 +174,8 @@ final class HistoryModel {
         func read(from repository: isolated Repository) -> Top {
             Top(
                 start: try? repository.startHistory(
-                    scope, options: options, limit: limit, closing: previous, showingStashes: true
+                    scope, options: options, limit: limit, closing: previous, showingStashes: true,
+                    showingLostCommits: showingLostCommits
                 ),
                 noted: (try? repository.notedCommits()) ?? []
             )
@@ -201,7 +207,10 @@ final class HistoryModel {
         // As many as a page the list had, so it does not shorten under the
         // user; a history just opened has none.
         let limit = max(Self.firstPageSize, min(commitsRead.count, pageSize))
-        return ReloadRequest(scope: scope, options: options, limit: limit, previous: cursor, generation: generation)
+        return ReloadRequest(
+            scope: scope, options: options, limit: limit, showingLostCommits: layout.showsLostCommits,
+            previous: cursor, generation: generation
+        )
     }
 
     /// Shows what a reload read. Returns `false`, showing nothing, when a
@@ -217,6 +226,7 @@ final class HistoryModel {
         cursor = top.start?.cursor
         commitsRead = []
         mainLine = top.start?.mainLine
+        lostCommits = top.start?.lost ?? []
         resetLayout()
         append(top.start?.commits ?? [], of: request.limit)
         if let selection, !contains(selection) {

@@ -1965,6 +1965,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "List the commits no branch or tag leads to any more, which the reflog still remembers" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Lists the repositories in Wye with commits not pushed or changes not committed, as of when Wye last read them. Does not fetch." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -1982,6 +1986,10 @@
       "generatesSymbol" : false
     },
     "Lock…" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Lost commit" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3286,6 +3294,10 @@
       "generatesSymbol" : false
     },
     "Rules kept in .git/info/exclude, which is never committed" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Show Lost Commits (Reflog)" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
