@@ -85,7 +85,7 @@ struct RepositoryLibraryView: View {
                     Button("Add Repository", systemImage: "plus") { actions.isAddingRepository = true }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Clone Repository", systemImage: "square.and.arrow.down") { actions.isCloning = true }
+                    Button("Clone Repository", systemImage: "arrow.down.document") { actions.isCloning = true }
                         .help("Clone a repository from a URL")
                 }
                 ToolbarItem(placement: .primaryAction) {

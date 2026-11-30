@@ -71,7 +71,7 @@ enum QuickOpenCommand: String, CaseIterable, Hashable {
         case .addSubmodule: "shippingbox"
         case .addWorktree: "square.on.square"
         case .addRepository: "folder.badge.plus"
-        case .cloneRepository: "square.and.arrow.down"
+        case .cloneRepository: "arrow.down.document"
         case .closeRepository: "xmark"
         }
     }
