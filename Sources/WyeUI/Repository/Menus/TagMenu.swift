@@ -25,12 +25,12 @@ struct TagMenu: View {
 
         Section {
             if remotes.count == 1, let remote = remotes.first {
-                Button("Push to \(MenuNames.name(remote))", systemImage: "arrow.up") {
+                Button("Push to \(MenuNames.name(remote))", systemImage: "square.and.arrow.up") {
                     Task { await model.pushTag(tag.id, to: remote) }
                 }
                 .disabled(isTransferring)
             } else if !remotes.isEmpty {
-                Menu("Push To", systemImage: "arrow.up") {
+                Menu("Push To", systemImage: "square.and.arrow.up") {
                     ForEach(remotes, id: \.self) { remote in
                         Button(remote) { Task { await model.pushTag(tag.id, to: remote) } }
                     }

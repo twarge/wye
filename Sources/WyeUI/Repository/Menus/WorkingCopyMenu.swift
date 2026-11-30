@@ -43,7 +43,7 @@ struct WorkingCopyRowMenu: View {
                 }
                 .disabled(!model.hasRemotes || isTransferring)
             } else {
-                Button("Push", systemImage: "arrow.up") {
+                Button("Push", systemImage: "square.and.arrow.up") {
                     Task { await model.push() }
                 }
                 .disabled(isTransferring || current == nil || !model.hasRemotes)
@@ -52,7 +52,7 @@ struct WorkingCopyRowMenu: View {
                 model.present(.pickRevision(.pushRevision))
             }
             .disabled(!model.hasRemotes || isTransferring)
-            Button("Pull…", systemImage: "arrow.down") {
+            Button("Pull…", systemImage: "square.and.arrow.down") {
                 model.remotes.sheet = .pullOptions
             }
             .disabled(isTransferring || model.headBranchName == nil || !model.hasRemotes)

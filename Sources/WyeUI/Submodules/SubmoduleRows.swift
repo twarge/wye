@@ -43,7 +43,7 @@ struct SubmoduleActions: View {
         }
         .disabled(!submodule.status.isCloned)
         Divider()
-        Button("Fetch", systemImage: "arrow.triangle.2.circlepath") {
+        Button("Fetch", systemImage: "arrow.down.circle.dotted") {
             Task { await model.fetchSubmodules([name]) }
         }
         .disabled(busy || !submodule.status.isCloned)
@@ -90,7 +90,7 @@ struct AllSubmodulesActions: View {
             Task { await model?.updateSubmodules() }
         }
         .disabled(busy || model?.hasSubmodules != true)
-        Button("Fetch All Submodules", systemImage: "arrow.triangle.2.circlepath") {
+        Button("Fetch All Submodules", systemImage: "arrow.down.circle.dotted") {
             Task { await model?.fetchSubmodules() }
         }
         .disabled(busy || model?.hasSubmodules != true)

@@ -19,20 +19,59 @@ extension View {
 private struct RemoteControls: ViewModifier {
     @Bindable var model: RepositoryModel
 
+    /// In the history's Edit, the bar is about the commits being
+    /// selected, as the bars of iOS's own lists are.
+    private var isSelectingCommits: Bool {
+        model.selection?.historyScope != nil && model.history.isSelectingSeveral
+    }
+
     func body(content: Content) -> some View {
+        #if os(macOS)
         content
-            .remoteBar {
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if let activity = model.remotes.activity {
+                        RemoteActivityView(activity: activity) { model.cancelRemoteOperation() }
+                    }
+                    if isSelectingCommits {
+                        SelectedCommitsBar(model: model)
+                    } else {
+                        RemoteButtons(model: model, parts: [.fetch, .pull, .push, .more])
+                    }
+                }
+            }
+        #else
+        // The buttons are in the bar at the top, Pull first. Each is an
+        // item of its own, for the bar to move
+        // into its overflow from the end when there is no room. The bar
+        // at the bottom is there only while it has something to show: a
+        // running operation, or what can be done with the selected commits.
+        content
+            .toolbar {
+                if !isSelectingCommits {
+                    ToolbarItem(placement: .primaryAction) {
+                        RemoteButtons(model: model, parts: [.pull])
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        RemoteButtons(model: model, parts: [.push])
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        RemoteButtons(model: model, parts: [.fetch])
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        RemoteButtons(model: model, parts: [.more])
+                    }
+                }
+            }
+            .remoteStatusBar(isShown: model.remotes.activity != nil || isSelectingCommits) {
                 if let activity = model.remotes.activity {
                     RemoteActivityView(activity: activity) { model.cancelRemoteOperation() }
                 }
-                if model.selection?.historyScope != nil, model.history.isSelectingSeveral {
-                    // In the history's Edit, the bar is about the commits
-                    // being selected, as the bars of iOS's own lists are.
+                if isSelectingCommits {
                     SelectedCommitsBar(model: model)
-                } else {
-                    RemoteButtons(model: model)
                 }
             }
+        #endif
     }
 }
 
@@ -101,13 +140,31 @@ private struct HistoryMoreItems: View {
 
 private struct RemoteButtons: View {
     var model: RepositoryModel
+    /// Which of the buttons, in their order.
+    var parts: [Part]
+
+    enum Part {
+        case fetch, pull, push, more
+    }
 
     @Environment(\.openURL) private var openURL
 
+    private var isBusy: Bool { model.isTransferring }
+    private var upstream: Branch.Upstream? { model.currentBranch?.upstream }
+
     var body: some View {
-        let isBusy = model.isTransferring
-        let upstream = model.currentBranch?.upstream
-        Button("Fetch", systemImage: "arrow.triangle.2.circlepath") {
+        ForEach(parts, id: \.self) { part in
+            switch part {
+            case .fetch: fetchButton
+            case .pull: pullButton
+            case .push: pushButton
+            case .more: moreMenu
+            }
+        }
+    }
+
+    private var fetchButton: some View {
+        Button("Fetch", systemImage: "arrow.down.circle.dotted") {
             if Platform.isOptionClick {
                 model.remotes.sheet = .fetchOptions
             } else {
@@ -117,8 +174,10 @@ private struct RemoteButtons: View {
         .disabled(isBusy || !model.hasRemotes)
         .contextMenu { fetchMenu }
         .help("Fetch from every remote, removing remote branches that were deleted. Option-click for options.")
+    }
 
-        Button("Pull", systemImage: "arrow.down") {
+    private var pullButton: some View {
+        Button("Pull", systemImage: "square.and.arrow.down") {
             if Platform.isOptionClick {
                 model.remotes.sheet = .pullOptions
             } else {
@@ -129,23 +188,27 @@ private struct RemoteButtons: View {
         .disabled(isBusy || upstream == nil)
         .contextMenu { pullMenu(upstream) }
         .help(pullHelp(upstream))
+    }
 
-        Button("Push", systemImage: "arrow.up") {
+    private var pushButton: some View {
+        Button("Push", systemImage: "square.and.arrow.up") {
             Task { await model.push() }
         }
         .remoteCount(upstream?.ahead ?? 0)
         .disabled(isBusy || model.currentBranch == nil || !model.hasRemotes)
         .contextMenu { pushMenu(upstream) }
         .help(pushHelp(upstream))
+    }
 
+    private var moreMenu: some View {
         Menu("More", systemImage: "ellipsis") {
             if model.selection?.historyScope != nil {
                 HistoryMoreItems(model: model)
             }
             Section {
-                Button("Fetch…", systemImage: "arrow.triangle.2.circlepath") { model.remotes.sheet = .fetchOptions }
+                Button("Fetch…", systemImage: "arrow.down.circle.dotted") { model.remotes.sheet = .fetchOptions }
                     .disabled(isBusy || !model.hasRemotes)
-                Button("Pull…", systemImage: "arrow.down") { model.remotes.sheet = .pullOptions }
+                Button("Pull…", systemImage: "square.and.arrow.down") { model.remotes.sheet = .pullOptions }
                     .disabled(isBusy || model.headBranchName == nil || !model.hasRemotes)
                 Button("Sync", systemImage: "arrow.up.arrow.down") { Task { await model.sync() } }
                     .disabled(isBusy || upstream == nil)

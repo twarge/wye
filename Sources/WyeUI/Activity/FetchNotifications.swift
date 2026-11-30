@@ -25,7 +25,7 @@ enum FetchNotifications {
         // Pull runs without bringing Wye forward; Open does what a click does.
         let pull = UNNotificationAction(
             identifier: pullAction, title: "Pull", options: [],
-            icon: UNNotificationActionIcon(systemImageName: "arrow.down")
+            icon: UNNotificationActionIcon(systemImageName: "square.and.arrow.down")
         )
         let open = UNNotificationAction(
             identifier: openAction, title: "Open", options: [.foreground],

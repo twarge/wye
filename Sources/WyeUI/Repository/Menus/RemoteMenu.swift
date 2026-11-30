@@ -12,7 +12,7 @@ struct RemoteMenu: View {
     var body: some View {
         let isTransferring = model.isTransferring
         Section {
-            Button("Fetch", systemImage: "arrow.triangle.2.circlepath") {
+            Button("Fetch", systemImage: "arrow.down.circle.dotted") {
                 Task { await model.fetch(remote: remote.name, prune: true, tags: .automatic) }
             }
             .disabled(isTransferring)
@@ -81,7 +81,7 @@ struct RemoteBranchMenu: View {
             }
             .disabled(model.isBusy)
             .help("Check out a local branch of the same name that tracks it, making one if there is none")
-            Button("Pull into \(current)", systemImage: "arrow.down") {
+            Button("Pull into \(current)", systemImage: "square.and.arrow.down") {
                 Task { await model.pull(remoteBranch: id) }
             }
             .disabled(isTransferring || model.isBusy || model.headBranchName == nil)

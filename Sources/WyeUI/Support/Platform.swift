@@ -248,61 +248,43 @@ extension View {
         #endif
     }
 
-    /// Puts Fetch, Pull and Push where each platform has room: the window
-    /// toolbar on macOS; on iOS a floating bar at the bottom of the content,
-    /// where the navigation bar has little room to spare.
+    /// On iOS, a floating bar at the bottom of the content while there is
+    /// something for it to show: a running network operation, or what can
+    /// be done with the commits selected in the history's Edit. Fetch, Pull
+    /// and Push are in the bar at the top; on macOS all of it is in the
+    /// window's toolbar and this adds nothing.
     ///
-    /// On iOS the bar is a safe area inset rather than a bottom toolbar: a
-    /// list then scrolls its last rows clear of it, which it did not do
-    /// under the toolbar on iPad. It is SwiftUI content too, so its counts
-    /// change with the branch; a bottom toolbar's badges, bridged to bar
-    /// button items, kept the count they were created with.
+    /// The bar is a safe area inset rather than a bottom toolbar: a list
+    /// then scrolls its last rows clear of it, which it did not do under
+    /// the toolbar on iPad.
     @ViewBuilder
-    func remoteBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+    func remoteStatusBar<Bar: View>(isShown: Bool, @ViewBuilder _ bar: () -> Bar) -> some View {
         #if os(macOS)
-        toolbar {
-            ToolbarItemGroup(placement: .primaryAction) { bar() }
-        }
+        self
         #else
         safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 20) { bar() }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .imageScale(.large)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-                #if os(visionOS)
-                .glassBackgroundEffect(in: .capsule)
-                #else
-                .glassEffect(.regular.interactive(), in: .capsule)
-                #endif
-                .padding(.bottom, 8)
-                .frame(maxWidth: .infinity)
+            if isShown {
+                HStack(spacing: 20) { bar() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .imageScale(.large)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    #if os(visionOS)
+                    .glassBackgroundEffect(in: .capsule)
+                    #else
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    #endif
+                    .padding(.bottom, 8)
+                    .frame(maxWidth: .infinity)
+            }
         }
         #endif
     }
 
-    /// A count on a Fetch, Pull or Push button: a toolbar badge on macOS,
-    /// drawn on the button in the iOS bar, where buttons have no badges.
-    @ViewBuilder
+    /// A count on a Pull or Push button in the toolbar: a badge.
     func remoteCount(_ count: Int) -> some View {
-        #if os(macOS)
         badge(count)
-        #else
-        overlay(alignment: .topTrailing) {
-            if count > 0 {
-                Text(count.formatted())
-                    .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(.red, in: .capsule)
-                    .offset(x: 10, y: -8)
-                    .allowsHitTesting(false)
-            }
-        }
-        .accessibilityValue(count > 0 ? "\(count)" : "")
-        #endif
     }
 
     /// Highlights a row under the iPad's pointer, for rows that are plain

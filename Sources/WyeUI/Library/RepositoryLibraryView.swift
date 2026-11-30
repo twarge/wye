@@ -76,7 +76,7 @@ struct RepositoryLibraryView: View {
             .navigationTitle("Repositories")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Pull All", systemImage: "arrow.down.to.line") { actions.isPullingAll = true }
+                    Button("Pull All", systemImage: "square.and.arrow.down.on.square") { actions.isPullingAll = true }
                         .help("Pull every repository and report what did not work")
                         .disabled(library.listedBookmarks.isEmpty)
                 }

@@ -501,7 +501,7 @@ private struct RepositoryRow: View {
             ProgressView().controlSize(.small)
         } else if review.ahead > 0 || review.isUnpublished {
             Button(action: push) {
-                Label(review.isUnpublished ? "Publish" : "Push \(review.ahead)", systemImage: "arrow.up")
+                Label(review.isUnpublished ? "Publish" : "Push \(review.ahead)", systemImage: "square.and.arrow.up")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
