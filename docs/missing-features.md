@@ -105,7 +105,7 @@ Each item is marked:
 | Rename and delete a remote branch | Done. A rename pushes the new name and deletes the old one. |
 | Pull one remote branch into the current branch from its menu | Done |
 | Move a local branch forward to its upstream without checking it out | Done. Fast-Forward to the branch it tracks, on a local branch's menu, when the branch has no commits of its own. Nothing is fetched; the checked-out branch takes the working tree with it. Undoable. |
-| Check out a commit by double-clicking it | Done. A double-click on macOS and a double tap on iOS, in the history, with HEAD detached as Check Out in the commit's menu does. Option-double-click opens the commit in a window of its own, as Open in New Window in that menu does. |
+| Check out a commit by double-clicking it | Done. A double-click on macOS and a double tap on iOS, in the history. It checks out the local branch at the commit when there is one, the main branch first among several, and otherwise the commit with HEAD detached as Check Out in its menu does. Option-double-click opens the commit in a window of its own, as Open in New Window in that menu does. |
 | Check out, reset, merge with or rebase on any revision, chosen by name or typed | Done. A revision picker from the Working Copy row's menu, the Repository menu and quick open. |
 | Push any commit to a chosen remote branch | Done. Push Revision To…, confirmed as a force push with lease when it would drop commits there. |
 | Make a branch from a stash (`git stash branch`) | Done. From the stash's menu, undoably. |

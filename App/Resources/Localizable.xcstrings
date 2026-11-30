@@ -849,7 +849,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Check out this commit with HEAD detached; double-click it to do the same" : {
+    "Check out this commit with HEAD detached; double-click it to check out the branch at it, if there is one" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },

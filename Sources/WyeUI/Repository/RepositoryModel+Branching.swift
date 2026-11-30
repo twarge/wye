@@ -45,6 +45,35 @@ extension RepositoryModel {
         await perform(.checkout) { try await $0.checkOut(commit: id) }
     }
 
+    /// The local branch to check out for a commit, for a double-click on
+    /// the commit to leave HEAD on a branch rather than detached; `nil`
+    /// when no local branch is at it. A branch another worktree has
+    /// checked out is passed over, since git will not check it out here.
+    ///
+    /// Of several at the commit, the repository's main branch comes first:
+    /// `main` is the one the sidebar's marks measure the others against
+    /// (`Repository.mainBranch`), or the local branch that tracks it when
+    /// it is a remote branch. Before that is known, a branch named `main`
+    /// or `master`. Failing those, the first by name.
+    nonisolated static func branchToCheckOut(at id: OID, among branches: [Branch], main: String?) -> Branch? {
+        let candidates = branches
+            .filter { !$0.isRemote && $0.target == id && $0.worktreePath == nil }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        guard candidates.count > 1 else { return candidates.first }
+        if let main {
+            if let branch = candidates.first(where: { $0.id == main }) { return branch }
+            let remotePrefix = "refs/remotes/"
+            if main.hasPrefix(remotePrefix),
+               let branch = candidates.first(where: { $0.upstream?.name == String(main.dropFirst(remotePrefix.count)) }) {
+                return branch
+            }
+        }
+        for name in ["main", "master"] {
+            if let branch = candidates.first(where: { $0.name == name }) { return branch }
+        }
+        return candidates.first
+    }
+
     /// Checks out a remote branch as a local branch that tracks it, creating
     /// that branch unless one already tracks it.
     func trackRemoteBranch(_ id: String) async {

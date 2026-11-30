@@ -48,7 +48,7 @@ struct CommitActionsMenu: View {
                 Task { await model.checkOutCommit(commit.id) }
             }
             .disabled(isHead)
-            .help("Check out this commit with HEAD detached; double-click it to do the same")
+            .help("Check out this commit with HEAD detached; double-click it to check out the branch at it, if there is one")
         }
 
         Section {

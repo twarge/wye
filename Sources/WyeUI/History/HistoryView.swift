@@ -323,14 +323,27 @@ struct HistoryView: View {
         preferences.showsGraph ? GraphCell.width(forLanes: graphWidth) + 6 : 0
     }
 
-    /// A double-click or double tap on a commit checks it out, with HEAD
-    /// detached, as Check Out in its menu does. With Option held it opens
-    /// the commit in a window of its own instead, where there are windows
-    /// to open. A stash is not checked out: it is no place to work from.
+    /// A double-click or double tap on a commit checks it out: the local
+    /// branch at it when there is one, as a double-click on that branch in
+    /// the sidebar does, and otherwise the commit with HEAD detached, as
+    /// Check Out in its menu does. With Option held it opens the commit in
+    /// a window of its own instead, where there are windows to open. A
+    /// stash is not checked out: it is no place to work from.
     private func activate(_ id: OID) {
         if Platform.isOptionClick, let openCommitWindow {
             openCommitWindow(id)
-        } else if id != headID, !model.isBusy, !model.history.isSelectingSeveral, stash(at: id) == nil {
+            return
+        }
+        guard !model.isBusy, !model.history.isSelectingSeveral, stash(at: id) == nil else { return }
+        let head = model.snapshot?.head
+        // On a branch at this commit already: there is nothing to do. With
+        // HEAD detached here, a branch at the commit is still checked out.
+        if id == headID, head?.branchName != nil { return }
+        if let branch = RepositoryModel.branchToCheckOut(
+            at: id, among: model.snapshot?.branches ?? [], main: model.interface.review?.base
+        ) {
+            Task { await model.checkOutBranch(branch.id) }
+        } else if id != headID {
             Task { await model.checkOutCommit(id) }
         }
     }
