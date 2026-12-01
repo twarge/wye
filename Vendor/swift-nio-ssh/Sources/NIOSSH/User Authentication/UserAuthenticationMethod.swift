@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed for Wye: keyboard-interactive authentication was added, for a client. See README.md beside the package.
 import NIOCore
 
 /// The user authentication modes available at this point in time.
@@ -33,6 +34,11 @@ public struct NIOSSHAvailableUserAuthenticationMethods: OptionSet, Sendable {
     /// Host-based authentication is acceptable.
     public static let hostBased: NIOSSHAvailableUserAuthenticationMethods = .init(rawValue: 1 << 2)
 
+    /// Keyboard-interactive authentication (RFC 4256) is acceptable.
+    ///
+    /// Only a client can do it, so it is not among ``all``, which is what a server may offer.
+    public static let keyboardInteractive: NIOSSHAvailableUserAuthenticationMethods = .init(rawValue: 1 << 3)
+
     /// A short-hand for all supported authentication types.
     public static let all: NIOSSHAvailableUserAuthenticationMethods = [.publicKey, .password, .hostBased]
 }
@@ -49,6 +55,8 @@ extension NIOSSHAvailableUserAuthenticationMethods {
                 self.insert(.password)
             case "hostbased":
                 self.insert(.hostBased)
+            case "keyboard-interactive":
+                self.insert(.keyboardInteractive)
             default:
                 // This is an unknown method, which we ignore.
                 break
@@ -63,7 +71,7 @@ extension NIOSSHAvailableUserAuthenticationMethods {
 
         // We need an array.
         var methods = [Substring]()
-        methods.reserveCapacity(3)
+        methods.reserveCapacity(4)
 
         if self.contains(.password) {
             methods.append("password")
@@ -73,6 +81,9 @@ extension NIOSSHAvailableUserAuthenticationMethods {
         }
         if self.contains(.hostBased) {
             methods.append("hostbased")
+        }
+        if self.contains(.keyboardInteractive) {
+            methods.append("keyboard-interactive")
         }
 
         return methods
@@ -187,10 +198,26 @@ extension NIOSSHUserAuthenticationOffer {
 
         /// The client believes it does not need authentication.
         case none
+
+        /// The client would like to perform keyboard-interactive authentication (RFC 4256).
+        ///
+        /// The server then asks what it wants to know, any number of times, through
+        /// ``NIOSSHClientUserAuthenticationDelegate/answerKeyboardInteractiveChallenge(_:responsePromise:)``.
+        case keyboardInteractive(KeyboardInteractive)
     }
 }
 
 extension NIOSSHUserAuthenticationOffer.Offer {
+    /// Information provided by the client when attempting to perform keyboard-interactive authentication.
+    public struct KeyboardInteractive: Sendable {
+        /// The devices the client would like the server to use, separated by commas; a hint, usually empty.
+        public var submethods: String
+
+        public init(submethods: String = "") {
+            self.submethods = submethods
+        }
+    }
+
     /// Information provided by the client when attempting to perform private key authentication.
     public struct PrivateKey: Sendable {
         /// The client's private key.
@@ -256,7 +283,50 @@ extension SSHMessage.UserAuthRequestMessage {
             fatalError("Unsupported")
         case .none:
             self.method = .none
+        case .keyboardInteractive(let request):
+            self.method = .keyboardInteractive(submethods: request.submethods)
         }
+    }
+}
+
+/// What a server asks of the user in one round of keyboard-interactive authentication (RFC 4256).
+///
+/// A round can have no prompts at all: the server only wants it acknowledged.
+public struct NIOSSHKeyboardInteractiveChallenge: Hashable, Sendable {
+    /// One question, and whether what is typed in answer may be shown.
+    public struct Prompt: Hashable, Sendable {
+        public var prompt: String
+        public var echo: Bool
+
+        public init(prompt: String, echo: Bool) {
+            self.prompt = prompt
+            self.echo = echo
+        }
+    }
+
+    /// A title for the questions. May be empty.
+    public var name: String
+
+    /// What the server says about them. May be empty.
+    public var instruction: String
+
+    /// The questions, to be answered in this order.
+    public var prompts: [Prompt]
+
+    public init(name: String, instruction: String, prompts: [Prompt]) {
+        self.name = name
+        self.instruction = instruction
+        self.prompts = prompts
+    }
+}
+
+extension NIOSSHKeyboardInteractiveChallenge {
+    init(_ message: SSHMessage.UserAuthInfoRequestMessage) {
+        self.init(
+            name: message.name,
+            instruction: message.instruction,
+            prompts: message.prompts.map { .init(prompt: $0.prompt, echo: $0.echo) }
+        )
     }
 }
 

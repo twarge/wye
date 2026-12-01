@@ -179,6 +179,14 @@ public enum RemoteError: Error, Hashable, Sendable, LocalizedError {
     case sshKeysRejected(host: String, username: String)
     /// The SSH server does not take keys at all.
     case sshKeysNotAccepted(host: String)
+    /// The SSH server took a key, and wants a second step Wye cannot do.
+    case sshSecondStepUnsupported(host: String)
+    /// The SSH server took a key, then asked a question, which Wye cannot
+    /// answer. The question is empty if the server gave it no words.
+    case sshQuestionAsked(host: String, question: String)
+    /// The SSH server took a key and Wye did its second step, which asked
+    /// nothing; then the server refused the login.
+    case sshLoginRefused(host: String)
     /// Connecting to the SSH server, or its handshake, failed.
     case sshConnectionFailed(host: String, reason: String)
     /// The git command on the SSH server failed; what it said.
@@ -221,6 +229,14 @@ public enum RemoteError: Error, Hashable, Sendable, LocalizedError {
             "\(host) did not accept Wye’s SSH keys for “\(username)”. Add your public key to your account on \(host)."
         case .sshKeysNotAccepted(let host):
             "\(host) does not accept SSH keys for logging in, and Wye has no other way."
+        case .sshSecondStepUnsupported(let host):
+            "\(host) accepted your SSH key, but logging in there takes a second step that Wye can’t do."
+        case .sshQuestionAsked(let host, let question):
+            question.isEmpty
+                ? "\(host) accepted your SSH key, then asked a question. Wye can’t answer a server’s questions yet."
+                : "\(host) accepted your SSH key, then asked “\(question)”. Wye can’t answer a server’s questions yet."
+        case .sshLoginRefused(let host):
+            "\(host) accepted your SSH key, but then refused the login."
         case .sshConnectionFailed(let host, let reason):
             "Could not connect to \(host) over SSH. \(reason)"
         case .remoteCommandFailed(let host, let message):

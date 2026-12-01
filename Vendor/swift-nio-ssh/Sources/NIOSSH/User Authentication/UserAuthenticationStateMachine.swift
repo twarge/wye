@@ -12,6 +12,7 @@
 //
 //===----------------------------------------------------------------------===//
 // Changed for Wye: RSA keys and signatures were added. See README.md beside the package.
+// Changed for Wye: keyboard-interactive authentication was added, for a client. See README.md beside the package.
 
 import NIOCore
 
@@ -24,6 +25,15 @@ struct UserAuthenticationStateMachine {
     /// The maximum number of `SSH_MSG_USERAUTH_REQUEST` messages this server will process before
     /// disconnecting. Taken from `SSHServerConfiguration`; `.max` for clients, which never enforce it.
     private let maxAuthAttempts: Int
+
+    /// Where a client is in a keyboard-interactive exchange (RFC 4256), which runs inside one
+    /// outstanding request: the state stays `awaitingResponses` throughout.
+    private var keyboardInteractive: KeyboardInteractiveExchange = .inactive
+
+    /// Whether a message 60 from the server is a keyboard-interactive information request.
+    var expectsUserAuthInfoRequests: Bool {
+        self.keyboardInteractive != .inactive
+    }
 
     init(role: SSHConnectionRole, loop: EventLoop, sessionID: ByteBuffer) {
         self.state = .idle
@@ -58,6 +68,15 @@ extension UserAuthenticationStateMachine {
         case awaitingResponses(attempts: Int, pending: Int)
         case authenticationSucceeded
         case authenticationFailed
+    }
+
+    fileprivate enum KeyboardInteractiveExchange {
+        /// The outstanding request, if there is one, is not keyboard-interactive.
+        case inactive
+        /// The request, or an answer, was sent: the server speaks next.
+        case awaitingServer
+        /// The server asked, and the delegate has not answered yet.
+        case answering
     }
 }
 
@@ -124,7 +143,7 @@ extension UserAuthenticationStateMachine {
 
             // Cool, we can begin the auth dance.
             self.state = .awaitingNextRequest(attempts: 0)
-            return self.requestNextAuthRequest(methods: .all, delegate: delegate)
+            return self.requestNextAuthRequest(methods: .all, partialSuccess: false, delegate: delegate)
         case (.client, .authenticationSucceeded):
             // We should ignore all further auth messages in this state.
             return nil
@@ -208,8 +227,16 @@ extension UserAuthenticationStateMachine {
     mutating func receiveUserAuthSuccess() throws {
         switch (self.delegate, self.state) {
         case (.client, .awaitingResponses):
+            guard self.keyboardInteractive != .answering else {
+                // The answer the server asked for is still to come, and would be sent after auth.
+                throw NIOSSHError.protocolViolation(
+                    protocolName: Self.protocolName,
+                    violation: "auth success before the keyboard-interactive answer"
+                )
+            }
             // Great, we got a response, and it's a success! Disregard all future responses
             self.state = .authenticationSucceeded
+            self.keyboardInteractive = .inactive
         case (.client, .authenticationSucceeded):
             // We should ignore all further auth messages in this state.
             break
@@ -239,10 +266,22 @@ extension UserAuthenticationStateMachine {
     ) throws -> EventLoopFuture<SSHMessage.UserAuthRequestMessage?>? {
         switch (self.delegate, self.state) {
         case (.client(let delegate), .awaitingResponses(let attempts, let responseCount)):
+            guard self.keyboardInteractive != .answering else {
+                // The answer the server asked for is still to come, and would be sent to a new request.
+                throw NIOSSHError.protocolViolation(
+                    protocolName: Self.protocolName,
+                    violation: "auth failure before the keyboard-interactive answer"
+                )
+            }
             // Ok, the server didn't like that much. Let's try another one.
             self.state = .awaitingNextRequest(attempts: attempts)
+            self.keyboardInteractive = .inactive
             precondition(responseCount == 1, "We don't support parallel authentication attempts yet!")
-            return self.requestNextAuthRequest(methods: .init(message), delegate: delegate)
+            return self.requestNextAuthRequest(
+                methods: .init(message),
+                partialSuccess: message.partialSuccess,
+                delegate: delegate
+            )
         case (.client, .authenticationSucceeded):
             // We should ignore all further auth messages in this state.
             return nil
@@ -263,6 +302,51 @@ extension UserAuthenticationStateMachine {
             throw NIOSSHError.protocolViolation(
                 protocolName: Self.protocolName,
                 violation: "client sent user auth failure"
+            )
+        }
+    }
+
+    /// The server asked a round of keyboard-interactive questions, which the delegate answers.
+    mutating func receiveUserAuthInfoRequest(
+        _ message: SSHMessage.UserAuthInfoRequestMessage
+    ) throws -> EventLoopFuture<SSHMessage.UserAuthInfoResponseMessage>? {
+        switch (self.delegate, self.state) {
+        case (.client(let delegate), .awaitingResponses):
+            guard self.keyboardInteractive == .awaitingServer else {
+                throw NIOSSHError.protocolViolation(
+                    protocolName: Self.protocolName,
+                    violation: "unexpected keyboard-interactive information request"
+                )
+            }
+            self.keyboardInteractive = .answering
+
+            let promise = self.loop.makePromise(of: [String].self)
+            delegate.answerKeyboardInteractiveChallenge(.init(message), responsePromise: promise)
+
+            // RFC 4256 section 3.4: exactly as many answers as there were prompts.
+            let count = message.prompts.count
+            return promise.futureResult.flatMapThrowing { responses in
+                guard responses.count == count else {
+                    throw NIOSSHError.protocolViolation(
+                        protocolName: Self.protocolName,
+                        violation: "\(responses.count) answers to \(count) keyboard-interactive prompts"
+                    )
+                }
+                return SSHMessage.UserAuthInfoResponseMessage(responses: responses)
+            }
+        case (.client, .authenticationSucceeded):
+            // We should ignore all further auth messages in this state.
+            return nil
+        case (.client, _):
+            throw NIOSSHError.protocolViolation(
+                protocolName: Self.protocolName,
+                violation: "unsolicited keyboard-interactive information request"
+            )
+        case (.server, _):
+            // Servers may never receive information requests.
+            throw NIOSSHError.protocolViolation(
+                protocolName: Self.protocolName,
+                violation: "client sent keyboard-interactive information request"
             )
         }
     }
@@ -325,10 +409,15 @@ extension UserAuthenticationStateMachine {
         }
     }
 
-    mutating func sendUserAuthRequest(_: SSHMessage.UserAuthRequestMessage) {
+    mutating func sendUserAuthRequest(_ message: SSHMessage.UserAuthRequestMessage) {
         switch (self.delegate, self.state) {
         case (.client, .awaitingNextRequest(let attempts)):
             self.state = .awaitingResponses(attempts: attempts, pending: 1)
+            if case .keyboardInteractive = message.method {
+                self.keyboardInteractive = .awaitingServer
+            } else {
+                self.keyboardInteractive = .inactive
+            }
         case (.client, .idle),
             (.client, .awaitingServiceAcceptance):
             preconditionFailure("Sent an auth request without asking us first")
@@ -344,6 +433,20 @@ extension UserAuthenticationStateMachine {
         case (.server, _):
             // Servers may never send user auth request messages.
             preconditionFailure("Servers may not authenticate")
+        }
+    }
+
+    /// The answer to a round of keyboard-interactive questions goes out. Not a precondition as the other
+    /// sends are: the answer comes from the delegate, later, and the server can have said more since.
+    mutating func sendUserAuthInfoResponse(_: SSHMessage.UserAuthInfoResponseMessage) throws {
+        switch (self.delegate, self.state) {
+        case (.client, .awaitingResponses) where self.keyboardInteractive == .answering:
+            self.keyboardInteractive = .awaitingServer
+        default:
+            throw NIOSSHError.protocolViolation(
+                protocolName: Self.protocolName,
+                violation: "keyboard-interactive answer without a question outstanding"
+            )
         }
     }
 
@@ -466,10 +569,15 @@ extension UserAuthenticationStateMachine {
 extension UserAuthenticationStateMachine {
     fileprivate func requestNextAuthRequest(
         methods: NIOSSHAvailableUserAuthenticationMethods,
+        partialSuccess: Bool,
         delegate: NIOSSHClientUserAuthenticationDelegate
     ) -> EventLoopFuture<SSHMessage.UserAuthRequestMessage?> {
         let promise = self.loop.makePromise(of: NIOSSHUserAuthenticationOffer?.self)
-        delegate.nextAuthenticationType(availableMethods: methods, nextChallengePromise: promise)
+        delegate.nextAuthenticationType(
+            availableMethods: methods,
+            partialSuccess: partialSuccess,
+            nextChallengePromise: promise
+        )
 
         // The explicit capture list is here to force a copy of the buffer, rather than capturing self.
         return promise.futureResult.flatMapThrowing { [sessionID = self.sessionID] request in
@@ -538,6 +646,12 @@ extension UserAuthenticationStateMachine {
 
         case .publicKey(.unknown):
             // We don't known the algorithm, the auth attempt has failed.
+            return self.loop.makeSucceededFuture(
+                .failure(.init(authentications: delegate.supportedAuthenticationMethods.strings, partialSuccess: false))
+            )
+
+        case .keyboardInteractive:
+            // Only a client can do keyboard-interactive here: a server turns it down.
             return self.loop.makeSucceededFuture(
                 .failure(.init(authentications: delegate.supportedAuthenticationMethods.strings, partialSuccess: false))
             )

@@ -15,6 +15,9 @@ Tick an item when it lands on main.
       swift-nio-ssh does not have, are added to a copy of it kept in
       Vendor/swift-nio-ssh, on the Security framework; only the SHA-2
       signatures (`rsa-sha2-256`, `rsa-sha2-512`), and no key under 2048 bits.
+      A server's second step after the key (keyboard-interactive), added to
+      the same copy, is taken when it asks nothing; one that asks a question
+      ends the login with the question in the error.
 - [x] Clone, into a chosen folder on macOS and into Documents on iOS.
 - [x] Add, rename and remove remotes; track a remote branch on checkout.
 - [x] Pull by merge, rebase or fast-forward only, with autostash; sync;

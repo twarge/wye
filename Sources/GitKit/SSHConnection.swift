@@ -41,7 +41,8 @@ final class SSHConnection: Sendable {
     private static let eventLoops = NIOTSEventLoopGroup(loopCount: 1, defaultQoS: .userInitiated)
 
     /// Connects, checks the host's key, logs in with the first of `keys` the
-    /// server accepts, and starts `command`.
+    /// server accepts, and starts `command`. A server that wants a second
+    /// step after the key is let have it if the step asks nothing.
     static func open(
         _ address: SSHAddress,
         command: String,
@@ -435,13 +436,35 @@ private final class HostKeyCheck: NIOSSHClientServerAuthenticationDelegate, Send
 }
 
 /// Offers each key in turn until the server accepts one.
+///
+/// A server can want a second step after the key: the keyboard-interactive
+/// method (RFC 4256), in which it asks questions. Some ask none, and only
+/// check the account before letting it in; that round is acknowledged.
+/// Wye has nowhere to put a question to the user, so one that is asked ends
+/// the login, and says what was asked.
 private final class Login: NIOSSHClientUserAuthenticationDelegate, Sendable {
-    private struct NoMoreKeys: Error {}
+    private struct NothingToOffer: Error {}
+    private struct Unanswered: Error {}
+
+    private struct Progress {
+        /// The index of the next key to offer.
+        var nextKey = 0
+        /// Whether the server took a key and wanted more.
+        var keyAccepted = false
+        /// Whether the second step was tried since the server last took one.
+        var triedSecondStep = false
+    }
+
+    private enum Step {
+        case key(SSHPrivateKey)
+        case secondStep
+        case fail(RemoteError)
+    }
 
     let address: SSHAddress
     let keys: [SSHPrivateKey]
     let state: SSHConnection.State
-    private let next = Mutex(0)
+    private let progress = Mutex(Progress())
 
     init(address: SSHAddress, keys: [SSHPrivateKey], state: SSHConnection.State) {
         self.address = address
@@ -449,31 +472,89 @@ private final class Login: NIOSSHClientUserAuthenticationDelegate, Sendable {
         self.state = state
     }
 
+    /// The protocol's own requirement; the library calls the one below.
     func nextAuthenticationType(
         availableMethods: NIOSSHAvailableUserAuthenticationMethods,
         nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>
     ) {
+        nextAuthenticationType(
+            availableMethods: availableMethods, partialSuccess: false, nextChallengePromise: nextChallengePromise
+        )
+    }
+
+    /// `partialSuccess` is the server saying that it took the last offer
+    /// and wants another step, of the `availableMethods`.
+    func nextAuthenticationType(
+        availableMethods: NIOSSHAvailableUserAuthenticationMethods,
+        partialSuccess: Bool,
+        nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>
+    ) {
         let host = address.host, username = address.loginName
-        guard availableMethods.contains(.publicKey) else {
-            state.fail(.remote(.sshKeysNotAccepted(host: host)))
-            nextChallengePromise.fail(NoMoreKeys())
+        let step: Step = progress.withLock { progress in
+            if partialSuccess {
+                progress.keyAccepted = true
+                progress.triedSecondStep = false
+            }
+            if availableMethods.contains(.publicKey), progress.nextKey < keys.count {
+                defer { progress.nextKey += 1 }
+                return .key(keys[progress.nextKey])
+            }
+            guard progress.keyAccepted else {
+                // No key has got anywhere, and there is none left to try.
+                guard availableMethods.contains(.publicKey) else {
+                    return .fail(.sshKeysNotAccepted(host: host))
+                }
+                return .fail(keys.isEmpty
+                    ? .sshKeyRequired(host: host, username: username)
+                    : .sshKeysRejected(host: host, username: username))
+            }
+            if availableMethods.contains(.keyboardInteractive), !progress.triedSecondStep {
+                progress.triedSecondStep = true
+                return .secondStep
+            }
+            return .fail(progress.triedSecondStep
+                ? .sshLoginRefused(host: host)
+                : .sshSecondStepUnsupported(host: host))
+        }
+        switch step {
+        case .key(let key):
+            nextChallengePromise.succeed(NIOSSHUserAuthenticationOffer(
+                username: username, serviceName: "", offer: .privateKey(.init(privateKey: key.nioKey))
+            ))
+        case .secondStep:
+            nextChallengePromise.succeed(NIOSSHUserAuthenticationOffer(
+                username: username, serviceName: "", offer: .keyboardInteractive(.init())
+            ))
+        case .fail(let error):
+            state.fail(.remote(error))
+            nextChallengePromise.fail(NothingToOffer())
+        }
+    }
+
+    func answerKeyboardInteractiveChallenge(
+        _ challenge: NIOSSHKeyboardInteractiveChallenge,
+        responsePromise: EventLoopPromise<[String]>
+    ) {
+        // A round with no questions is answered with no answers (RFC 4256
+        // section 3.4), whatever the server says beside it.
+        guard let asked = challenge.prompts.first else {
+            responsePromise.succeed([])
             return
         }
-        let index = next.withLock { index in
-            defer { index += 1 }
-            return index
+        state.fail(.remote(.sshQuestionAsked(host: address.host, question: Self.shown(asked.prompt))))
+        responsePromise.fail(Unanswered())
+    }
+
+    /// A server's question as an error message can show it: one line, the
+    /// colon it ends with gone, and not long. The words are the server's.
+    static func shown(_ prompt: String) -> String {
+        let line = prompt.split(whereSeparator: \.isNewline).first ?? ""
+        let printable = line.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+        var text = String(printable).trimmingCharacters(in: .whitespaces)
+        if text.hasSuffix(":") {
+            text = String(text.dropLast()).trimmingCharacters(in: .whitespaces)
         }
-        guard index < keys.count else {
-            state.fail(.remote(keys.isEmpty
-                ? .sshKeyRequired(host: host, username: username)
-                : .sshKeysRejected(host: host, username: username)))
-            nextChallengePromise.fail(NoMoreKeys())
-            return
-        }
-        nextChallengePromise.succeed(NIOSSHUserAuthenticationOffer(
-            username: username, serviceName: "",
-            offer: .privateKey(.init(privateKey: keys[index].nioKey))
-        ))
+        return text.count > 80 ? text.prefix(80) + "…" : text
     }
 }
 

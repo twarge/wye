@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed for Wye: keyboard-interactive authentication was added, for a client. See README.md beside the package.
 
 import NIOCore
 
@@ -38,4 +39,56 @@ public protocol NIOSSHClientUserAuthenticationDelegate {
         availableMethods: NIOSSHAvailableUserAuthenticationMethods,
         nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>
     )
+
+    /// Called in place of ``nextAuthenticationType(availableMethods:nextChallengePromise:)``, which is what it
+    /// calls unless the delegate has its own.
+    ///
+    /// It is also told whether the server took the last offer as one step of several. `availableMethods` are
+    /// then the steps still to take, and without it they are what the server takes at all.
+    ///
+    /// - parameters:
+    ///     - availableMethods: The authentication methods the server is willing to accept.
+    ///     - partialSuccess: Whether the last offer succeeded, and the server wants more.
+    ///     - nextChallengePromise: An `EventLoopPromise` to be fulfilled with the next authentication offer.
+    func nextAuthenticationType(
+        availableMethods: NIOSSHAvailableUserAuthenticationMethods,
+        partialSuccess: Bool,
+        nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>
+    )
+
+    /// Called for each round of questions the server asks after a keyboard-interactive offer (RFC 4256).
+    ///
+    /// The delegate completes `responsePromise` with one answer for each of the challenge's prompts, in their
+    /// order: none for a challenge that has no prompts. Failing the promise ends connection establishment.
+    /// Unless the delegate has its own, every challenge is failed.
+    ///
+    /// - parameters:
+    ///     - challenge: What the server asks.
+    ///     - responsePromise: An `EventLoopPromise` to be fulfilled with the answers.
+    func answerKeyboardInteractiveChallenge(
+        _ challenge: NIOSSHKeyboardInteractiveChallenge,
+        responsePromise: EventLoopPromise<[String]>
+    )
+}
+
+extension NIOSSHClientUserAuthenticationDelegate {
+    public func nextAuthenticationType(
+        availableMethods: NIOSSHAvailableUserAuthenticationMethods,
+        partialSuccess: Bool,
+        nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>
+    ) {
+        self.nextAuthenticationType(availableMethods: availableMethods, nextChallengePromise: nextChallengePromise)
+    }
+
+    public func answerKeyboardInteractiveChallenge(
+        _ challenge: NIOSSHKeyboardInteractiveChallenge,
+        responsePromise: EventLoopPromise<[String]>
+    ) {
+        responsePromise.fail(
+            NIOSSHError.protocolViolation(
+                protocolName: "userauth",
+                violation: "keyboard-interactive was offered by a delegate that does not answer its challenges"
+            )
+        )
+    }
 }

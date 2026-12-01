@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed for Wye: keyboard-interactive authentication was added, for a client. See README.md beside the package.
 
 import NIOCore
 
@@ -38,6 +39,14 @@ extension SendsUserAuthMessages {
     ) throws {
         self.userAuthStateMachine.sendUserAuthRequest(message)
         try self.serializer.serialize(message: .userAuthRequest(message), to: &buffer)
+    }
+
+    mutating func writeUserAuthInfoResponse(
+        _ message: SSHMessage.UserAuthInfoResponseMessage,
+        into buffer: inout ByteBuffer
+    ) throws {
+        try self.userAuthStateMachine.sendUserAuthInfoResponse(message)
+        try self.serializer.serialize(message: .userAuthInfoResponse(message), to: &buffer)
     }
 
     mutating func writeUserAuthSuccess(into buffer: inout ByteBuffer) throws {

@@ -95,7 +95,8 @@ enum BackgroundFetchPolicy {
         guard let error = error as? RemoteError else { return false }
         switch error {
         case .credentialsRequired, .credentialsRejected, .sshKeyRequired, .sshKeysRejected,
-             .sshKeysNotAccepted, .unknownHostKey, .hostKeyChanged:
+             .sshKeysNotAccepted, .sshSecondStepUnsupported, .sshQuestionAsked, .sshLoginRefused,
+             .unknownHostKey, .hostKeyChanged:
             return true
         default:
             return false

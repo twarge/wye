@@ -15,10 +15,16 @@ final class LocalSSHServer: @unchecked Sendable {
     /// The key the server presents, and the one it lets in.
     let hostKey: SSHPublicKey
     let clientKey: SSHPrivateKey
+    /// Lines of sshd_config put before the server's own, which they override.
+    let options: [String]
     private var process = pid_t()
 
     /// `hostKey` and `clientKey` are ssh-keygen's options for each key.
-    init(hostKey hostOptions: [String] = ["-t", "ed25519"], clientKey clientOptions: [String] = ["-t", "ed25519"]) throws {
+    init(
+        hostKey hostOptions: [String] = ["-t", "ed25519"], clientKey clientOptions: [String] = ["-t", "ed25519"],
+        options: [String] = []
+    ) throws {
+        self.options = options
         folder = try TemporaryFolder()
         let url = folder.url
         try folder.keygen("host_key", hostOptions, comment: "host")
@@ -45,6 +51,7 @@ final class LocalSSHServer: @unchecked Sendable {
     private func start() throws {
         let url = folder.url
         try """
+        \(options.joined(separator: "\n"))
         Port \(port)
         ListenAddress 127.0.0.1
         HostKey \(url.path)/host_key
@@ -99,6 +106,31 @@ final class LocalSSHServer: @unchecked Sendable {
 
     func url(_ path: URL) -> String {
         "ssh://\(user)@127.0.0.1:\(port)\(path.path)"
+    }
+
+    /// Options for a login in steps, `methods` being sshd's
+    /// AuthenticationMethods, whose keyboard-interactive step is PAM's under
+    /// the rules of `service`: one of macOS's own, since /etc/pam.d is not
+    /// the test's to write. No test pairs a service that lets everyone
+    /// through with methods that leave the key out.
+    static func steps(_ methods: String, pam service: String) -> [String] {
+        [
+            "AuthenticationMethods \(methods)",
+            "KbdInteractiveAuthentication yes",
+            "UsePAM yes",
+            "PAMServiceName \(service)"
+        ]
+    }
+
+    /// The modules a PAM service of this machine authenticates with, in
+    /// order; empty if it has no such service.
+    static func pamModules(_ service: String) -> [String] {
+        let rules = (try? String(contentsOfFile: "/etc/pam.d/\(service)", encoding: .utf8)) ?? ""
+        return rules.split(whereSeparator: \.isNewline).compactMap { line in
+            let words = line.split(whereSeparator: \.isWhitespace)
+            guard words.count >= 3, words[0] == "auth" else { return nil }
+            return String(words[2])
+        }
     }
 
     private static func freePort() throws -> Int {
@@ -233,6 +265,108 @@ struct SSHServerTests {
         }
         // A key the server does not know, then one it does: the second gets in.
         _ = try await clone(into: "second", credentials: credentials([.generateEd25519(comment: ""), server.clientKey]))
+    }
+
+    // MARK: A second step after the key
+
+    /// A server that checks the account after the key, as one with PAM
+    /// behind it does: it takes the key as one step of two, then asks
+    /// nothing in a keyboard-interactive round and waits for the empty
+    /// answer. The key here is ECDSA, as the one this was found with.
+    @Test(.enabled(
+        if: LocalSSHServer.pamModules("passwd") == ["pam_permit.so"],
+        "This machine has no PAM service that lets everyone through without asking."
+    ))
+    func aSecondStepThatAsksNothingIsAcknowledged() async throws {
+        defer { finish() }
+        let steps = try LocalSSHServer(
+            clientKey: ["-t", "ecdsa"], options: LocalSSHServer.steps("publickey,keyboard-interactive", pam: "passwd")
+        )
+        defer { steps.stop() }
+        try knownHosts.trust(steps.presentedHostKey)
+        let local = work.url.appending(path: "steps")
+
+        // The second step lets nobody in by itself: the key comes first.
+        let user = steps.user
+        await #expect(throws: RemoteError.sshKeysRejected(host: "127.0.0.1", username: user)) {
+            let stranger = TestCredentials(keys: [.generateEd25519(comment: "stranger")], knownHosts: knownHosts)
+            _ = try await Repository.clone(from: steps.url(remote), to: local, credentials: stranger)
+        }
+        #expect(!steps.log.contains("Accepted"))
+
+        // A key the server does not know, then the one it does, then the step.
+        let credentials = TestCredentials(keys: [.generateEd25519(comment: ""), steps.clientKey], knownHosts: knownHosts)
+        let repository = try await Repository.clone(from: steps.url(remote), to: local, credentials: credentials)
+        #expect(try git(["rev-parse", "HEAD"], in: local) == (try git(["rev-parse", "main"], in: remote)))
+        #expect(steps.log.contains("Accepted keyboard-interactive/pam for \(user)"))
+
+        try git(["config", "user.name", "Local"], in: local)
+        try git(["config", "user.email", "local@example.com"], in: local)
+        try "steps\n".write(to: local.appending(path: "steps.txt"), atomically: true, encoding: .utf8)
+        try git(["add", "steps.txt"], in: local)
+        try git(["commit", "--quiet", "-m", "In two steps"], in: local)
+        _ = try await repository.push(credentials: credentials)
+        #expect(try git(["rev-parse", "main"], in: remote) == (try git(["rev-parse", "HEAD"], in: local)))
+        try await repository.fetch(credentials: credentials)
+    }
+
+    /// The second step asks for the account's password. Wye has nowhere to
+    /// ask the user, so the login ends, and the error has the question.
+    @Test(.enabled(
+        if: LocalSSHServer.pamModules("sshd").contains("pam_opendirectory.so"),
+        "This machine's PAM service for sshd does not ask for a password."
+    ))
+    func aSecondStepThatAsksAQuestionEndsTheLogin() async throws {
+        defer { finish() }
+        let steps = try LocalSSHServer(options: LocalSSHServer.steps("publickey,keyboard-interactive", pam: "sshd"))
+        defer { steps.stop() }
+        try knownHosts.trust(steps.presentedHostKey)
+        let credentials = TestCredentials(keys: [steps.clientKey], knownHosts: knownHosts)
+        let local = work.url.appending(path: "asked")
+        await #expect(throws: RemoteError.sshQuestionAsked(host: "127.0.0.1", question: "Password")) {
+            _ = try await Repository.clone(from: steps.url(remote), to: local, credentials: credentials)
+        }
+        #expect(!FileManager.default.fileExists(atPath: local.path))
+        #expect(!steps.log.contains("Accepted"))
+    }
+
+    /// The second step asks nothing and fails, as an account turned off
+    /// would have it: the key was right, and the server refused all the same.
+    @Test(.enabled(
+        if: LocalSSHServer.pamModules("other") == ["pam_deny.so"],
+        "This machine has no PAM service that turns everyone away."
+    ))
+    func aSecondStepTheServerFailsIsALoginRefused() async throws {
+        defer { finish() }
+        let steps = try LocalSSHServer(options: LocalSSHServer.steps("publickey,keyboard-interactive", pam: "other"))
+        defer { steps.stop() }
+        try knownHosts.trust(steps.presentedHostKey)
+        let credentials = TestCredentials(keys: [steps.clientKey], knownHosts: knownHosts)
+        await #expect(throws: RemoteError.sshLoginRefused(host: "127.0.0.1")) {
+            _ = try await Repository.clone(
+                from: steps.url(remote), to: work.url.appending(path: "refused"), credentials: credentials
+            )
+        }
+        #expect(!steps.log.contains("Accepted"))
+    }
+
+    /// A server that takes no keys: its one step is the second one, which
+    /// Wye does only after a key. It is said to take no keys, as before.
+    @Test(.enabled(
+        if: LocalSSHServer.pamModules("other") == ["pam_deny.so"],
+        "This machine has no PAM service that turns everyone away."
+    ))
+    func aServerThatTakesNoKeysIsNotAnswered() async throws {
+        defer { finish() }
+        let keyless = try LocalSSHServer(options: LocalSSHServer.steps("keyboard-interactive", pam: "other"))
+        defer { keyless.stop() }
+        try knownHosts.trust(keyless.presentedHostKey)
+        let credentials = TestCredentials(keys: [keyless.clientKey], knownHosts: knownHosts)
+        await #expect(throws: RemoteError.sshKeysNotAccepted(host: "127.0.0.1")) {
+            _ = try await Repository.clone(
+                from: keyless.url(remote), to: work.url.appending(path: "keyless"), credentials: credentials
+            )
+        }
     }
 
     @Test func whatTheServerSaysIsTheError() async throws {

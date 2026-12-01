@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed for Wye: keyboard-interactive authentication was added, for a client. See README.md beside the package.
 
 import NIOCore
 
@@ -40,6 +41,11 @@ struct SSHPacketParser {
     private var buffer: ByteBuffer
     private var state: State
     private(set) var sequenceNumber: UInt32
+
+    /// Whether a message 60 is a keyboard-interactive information request
+    /// (RFC 4256) and not a public key acknowledgement, which has the same
+    /// number. Set by the connection, which knows the method in progress.
+    var readsUserAuthInfoRequests = false
 
     /// The maximum length of an encrypted packet, i.e. its `packet_length` field once key exchange
     /// has completed. This is the connection's configured maximum channel packet size plus headroom
@@ -321,6 +327,7 @@ struct SSHPacketParser {
             )
         }
 
+        let infoRequests = self.readsUserAuthInfoRequests
         return try self.buffer.rewindReaderOnError { buffer in
             guard var buffer = buffer.readSlice(length: Int(length) + MemoryLayout<UInt32>.size) else {
                 return nil
@@ -330,7 +337,8 @@ struct SSHPacketParser {
             buffer.moveReaderIndex(forwardBy: MemoryLayout<UInt32>.size)
 
             var content = try buffer.sliceContentFromPadding()
-            guard let message = try content.readSSHMessage(), content.readableBytes == 0, buffer.readableBytes == 0
+            guard let message = try content.readSSHMessage(userAuthInfoRequest: infoRequests),
+                content.readableBytes == 0, buffer.readableBytes == 0
             else {
                 // Throw this error if the content wasn't exactly the right length for the message.
                 throw NIOSSHError.invalidPacketFormat
@@ -341,13 +349,15 @@ struct SSHPacketParser {
     }
 
     private mutating func parseCiphertext(length: UInt32, protection: NIOSSHTransportProtection) throws -> SSHMessage? {
-        try self.buffer.rewindReaderOnError { buffer in
+        let infoRequests = self.readsUserAuthInfoRequests
+        return try self.buffer.rewindReaderOnError { buffer in
             guard var buffer = buffer.readSlice(length: Int(length) + MemoryLayout<UInt32>.size) else {
                 return nil
             }
 
             var content = try protection.decryptAndVerifyRemainingPacket(&buffer, sequenceNumber: self.sequenceNumber)
-            guard let message = try content.readSSHMessage(), content.readableBytes == 0, buffer.readableBytes == 0
+            guard let message = try content.readSSHMessage(userAuthInfoRequest: infoRequests),
+                content.readableBytes == 0, buffer.readableBytes == 0
             else {
                 // Throw this error if the content wasn't exactly the right length for the message.
                 throw NIOSSHError.invalidPacketFormat
