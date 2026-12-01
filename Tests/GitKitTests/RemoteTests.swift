@@ -173,6 +173,30 @@ import Testing
         #expect(try remoteGit("rev-parse", "main") == theirs)
     }
 
+    @Test func aRefusedPushLeavesATranscriptOfHowFarItGot() async throws {
+        defer { remove() }
+        try otherCommitAndPush("b.txt", "other\n", message: "Other work")
+        try local.commit("a.txt", "two\n", message: "Mine")
+
+        let transfer = Transfer()
+        await #expect(throws: RemoteError.nonFastForward(branch: "main")) {
+            try await local.open().push(transfer: transfer)
+        }
+        let lines = transfer.sessionLines
+        #expect(lines.first?.hasPrefix("Push to origin (") == true)
+        #expect(lines.contains("  refs/heads/main → refs/heads/main"))
+        #expect(lines.contains("Connecting"))
+        #expect(lines.contains("stopped: the remote has commits this branch does not"))
+    }
+
+    @Test func aPushThatWentSaysSoInItsTranscript() async throws {
+        defer { remove() }
+        try local.commit("a.txt", "two\n", message: "Second")
+        let transfer = Transfer()
+        try await local.open().push(transfer: transfer)
+        #expect(transfer.sessionLines.contains("ok refs/heads/main"))
+    }
+
     @Test func forcePushReplacesTheRemoteBranchItHasSeen() async throws {
         defer { remove() }
         try otherCommitAndPush("b.txt", "other\n", message: "Other work")

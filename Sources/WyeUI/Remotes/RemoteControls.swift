@@ -192,7 +192,11 @@ private struct RemoteButtons: View {
 
     private var pushButton: some View {
         Button("Push", systemImage: "square.and.arrow.up") {
-            Task { await model.push() }
+            if Platform.isOptionClick {
+                Task { await model.push() }
+            } else {
+                model.choosePush()
+            }
         }
         .remoteCount(upstream?.ahead ?? 0)
         .disabled(isBusy || model.currentBranch == nil || !model.hasRemotes)
@@ -213,10 +217,8 @@ private struct RemoteButtons: View {
                 Button("Sync", systemImage: "arrow.up.arrow.down") { Task { await model.sync() } }
                     .disabled(isBusy || upstream == nil)
                     .help("Pull, then push")
-                Button("Push to…", systemImage: "arrow.up.to.line") {
-                    model.remotes.sheet = .pushTo(branch: model.snapshot?.head.branchName)
-                }
-                .disabled(isBusy || !model.hasRemotes || model.snapshot?.branches.isEmpty != false)
+                Button("Push…", systemImage: "square.and.arrow.up") { model.choosePush() }
+                    .disabled(isBusy || !model.hasRemotes || model.snapshot?.branches.isEmpty != false)
                 Button("Force Push…", systemImage: "exclamationmark.arrow.triangle.2.circlepath") {
                     model.remotes.isConfirmingForcePush = true
                 }
@@ -243,7 +245,7 @@ private struct RemoteButtons: View {
                 .disabled(model.repository.isBare)
             }
         }
-        .help("Filter and arrange the history; pull and fetch with options, sync, push elsewhere, force push, tags, remotes and submodules")
+        .help("Filter and arrange the history; pull, fetch and push with options, sync, force push, tags, remotes and submodules")
     }
 
     @ViewBuilder
@@ -269,9 +271,9 @@ private struct RemoteButtons: View {
 
     @ViewBuilder
     private func pushMenu(_ upstream: Branch.Upstream?) -> some View {
-        Button("Push to…", systemImage: "arrow.up.to.line") {
-            model.remotes.sheet = .pushTo(branch: model.snapshot?.head.branchName)
-        }
+        Button("Push…", systemImage: "slider.horizontal.3") { model.choosePush() }
+        Button("Push Now", systemImage: "square.and.arrow.up") { Task { await model.push() } }
+            .disabled(model.currentBranch == nil)
         Button("Force Push…", systemImage: "exclamationmark.arrow.triangle.2.circlepath") {
             model.remotes.isConfirmingForcePush = true
         }
@@ -287,10 +289,12 @@ private struct RemoteButtons: View {
     }
 
     private func pushHelp(_ upstream: Branch.Upstream?) -> String {
-        guard let upstream else { return "Publish the current branch and make it track the remote branch" }
-        return upstream.ahead == 0
-            ? "Push to \(upstream.name)"
-            : "Push \(upstream.ahead) \(upstream.ahead == 1 ? "commit" : "commits") to \(upstream.name)"
+        let choice = " Shows what will be pushed first; Option-click to push straight away."
+        guard let upstream else { return "Publish the current branch and make it track the remote branch." + choice }
+        let what = upstream.ahead == 0
+            ? "Push to \(upstream.name)."
+            : "Push \(upstream.ahead) \(upstream.ahead == 1 ? "commit" : "commits") to \(upstream.name)."
+        return what + choice
     }
 }
 

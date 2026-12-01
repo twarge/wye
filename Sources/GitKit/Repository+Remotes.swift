@@ -32,9 +32,11 @@ extension Repository {
     private func fetch(_ name: String, prune: Bool, tags: FetchTags, session: RemoteSession) throws {
         let remote = try lookupRemote(name)
         defer { git_remote_free(remote) }
-        if let url = git_remote_url(remote).map({ String(cString: $0) }) {
+        let url = git_remote_url(remote).map { String(cString: $0) }
+        if let url {
             try useResolvedURL(url, for: remote, push: false)
         }
+        session.note(SessionText.fetch(remote: name, url: url, prune: prune))
         session.report(TransferProgress(phase: .connecting))
 
         var options = git_fetch_options()
@@ -212,8 +214,12 @@ extension Repository {
     ) throws -> [(reference: String, reason: String)] {
         let remotePointer = try lookupRemote(remoteName)
         defer { git_remote_free(remotePointer) }
-        if let url = (git_remote_pushurl(remotePointer) ?? git_remote_url(remotePointer)).map({ String(cString: $0) }) {
+        let url = (git_remote_pushurl(remotePointer) ?? git_remote_url(remotePointer)).map { String(cString: $0) }
+        if let url {
             try useResolvedURL(url, for: remotePointer, push: git_remote_pushurl(remotePointer) != nil)
+        }
+        for line in SessionText.push(refspecs, remote: remoteName, url: url) {
+            session.note(line)
         }
         session.leases = leases
         session.protectedTags = protectedTags
@@ -233,6 +239,7 @@ extension Repository {
             }
         }
         if code == GIT_ENONFASTFORWARD.rawValue, !session.isCancelled {
+            session.note("stopped: the remote has commits this branch does not")
             let destination = refspecs.first?.split(separator: ":").last.map(String.init) ?? ""
             throw RemoteError.nonFastForward(branch: shortName(of: destination))
         }

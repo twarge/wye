@@ -43,9 +43,7 @@ struct WorkingCopyRowMenu: View {
                 }
                 .disabled(!model.hasRemotes || isTransferring)
             } else {
-                Button("Push", systemImage: "square.and.arrow.up") {
-                    Task { await model.push() }
-                }
+                Button("Push…", systemImage: "square.and.arrow.up") { model.choosePush() }
                 .disabled(isTransferring || current == nil || !model.hasRemotes)
             }
             Button("Push Revision To…", systemImage: "arrow.up.to.line") {

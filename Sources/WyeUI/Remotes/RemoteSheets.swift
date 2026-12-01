@@ -20,7 +20,7 @@ private struct RemoteSheets: ViewModifier {
             case .fetchOptions:
                 FetchOptionsSheet(model: model)
             case .pushTo(let branch):
-                PushToSheet(model: model, branch: branch)
+                PushSheet(model: model, branch: branch)
             case .editRemote(let remote):
                 RemoteEditor(model: model, subject: .existing(remote))
             case .renameRemote(let remote):
@@ -167,10 +167,12 @@ extension FetchTags {
     }
 }
 
-// MARK: Push to
+// MARK: Push
 
-/// Pushes any local branch to a chosen remote and branch name.
-struct PushToSheet: View {
+/// What a push is about to do, to look over and change before it happens:
+/// which local branch goes to which remote and branch, whether the tags go
+/// along, and whether the remote branch may be overwritten.
+struct PushSheet: View {
     var model: RepositoryModel
 
     @State private var branch: String
@@ -178,19 +180,24 @@ struct PushToSheet: View {
     @State private var remoteBranch = ""
     @State private var setUpstream = false
     @State private var pushesTags: Bool
+    @State private var force = false
 
     init(model: RepositoryModel, branch: String?) {
         self.model = model
         _pushesTags = State(initialValue: model.pushesAllTags)
         let branch = branch ?? model.snapshot?.head.branchName ?? model.snapshot?.branches.first?.id ?? ""
+        let remote = model.pushRemote(for: branch) ?? ""
         _branch = State(initialValue: branch)
-        _remoteBranch = State(initialValue: RepositoryModel.displayName(ofReference: branch))
-        _remote = State(initialValue: model.defaultRemoteName ?? model.remoteNames.first ?? "")
+        _remote = State(initialValue: remote)
+        _remoteBranch = State(initialValue: model.pushDestination(for: branch, on: remote))
         _setUpstream = State(initialValue: model.snapshot?.branches.first { $0.id == branch }?.upstream == nil)
     }
 
     var body: some View {
-        BranchingSheetForm(title: "Push To", confirmTitle: "Push", canConfirm: canPush, confirm: push) {
+        BranchingSheetForm(
+            title: "Push", confirmTitle: force ? "Force Push" : "Push", isDestructive: force, canConfirm: canPush,
+            confirm: push
+        ) {
             Section {
                 Picker("Branch", selection: $branch) {
                     ForEach(model.snapshot?.branches ?? []) { branch in
@@ -198,26 +205,33 @@ struct PushToSheet: View {
                     }
                 }
                 .onChange(of: branch) { _, branch in
-                    remoteBranch = RepositoryModel.displayName(ofReference: branch)
+                    if let tracked = model.pushRemote(for: branch) { remote = tracked }
+                    remoteBranch = model.pushDestination(for: branch, on: remote)
                     setUpstream = model.snapshot?.branches.first { $0.id == branch }?.upstream == nil
                 }
-            }
-            Section {
                 Picker("Remote", selection: $remote) {
                     ForEach(model.remoteNames, id: \.self) { name in
                         Text(name).tag(name)
                     }
                 }
-                TextField("Remote Branch", text: $remoteBranch)
+                .onChange(of: remote) { _, remote in
+                    remoteBranch = model.pushDestination(for: branch, on: remote)
+                }
+                TextField("To", text: $remoteBranch, prompt: Text("Remote Branch"))
                     .autocorrectionDisabled()
                     .noAutocapitalization()
+            } footer: {
+                Text(summary)
+            }
+            Section {
                 Toggle("Track the Remote Branch", isOn: $setUpstream)
                 Toggle("Push All Tags", isOn: $pushesTags)
+                Toggle("Force Push", isOn: $force)
             } footer: {
-                Text("Pushes “\(RepositoryModel.displayName(ofReference: branch))” to \(destination)"
-                     + (pushesTags ? ", with every tag in the repository" : "") + ". "
-                     + "A push that would drop commits on the remote is refused"
-                     + (pushesTags ? ", and so is a tag the remote has on another commit." : "."))
+                if force {
+                    Text("Commits on \(destination) that are not on this branch will be lost. "
+                         + "Wye refuses if the remote branch changed since the last fetch. Tags are never forced.")
+                }
             }
         }
     }
@@ -228,15 +242,67 @@ struct PushToSheet: View {
         remote.isEmpty || trimmedName.isEmpty ? "the remote" : "“\(remote)/\(trimmedName)”"
     }
 
+    private var summary: String {
+        PushSheetText.summary(
+            branch: RepositoryModel.displayName(ofReference: branch), destination: destination,
+            ahead: aheadOfDestination, isNew: isNewOnRemote, pushesTags: pushesTags, force: force
+        )
+    }
+
+    /// The remote branch as the last fetch left it, if there is one.
+    private var tracked: Branch? {
+        let id = "refs/remotes/\(remote)/\(trimmedName)"
+        return model.snapshot?.remotes.flatMap(\.branches).first { $0.id == id }
+    }
+
+    private var isNewOnRemote: Bool { tracked == nil }
+
+    /// How many commits the push sends, when the destination is the
+    /// branch's own upstream, which is what the count is kept for.
+    private var aheadOfDestination: Int? {
+        guard let upstream = model.snapshot?.branches.first(where: { $0.id == branch })?.upstream,
+              upstream.name == "\(remote)/\(trimmedName)" else { return nil }
+        return upstream.ahead
+    }
+
     private var canPush: Bool {
         !branch.isEmpty && !remote.isEmpty && !trimmedName.isEmpty
     }
 
     private func push() {
-        let (branch, remote, name, setUpstream, pushesTags) = (branch, remote, trimmedName, setUpstream, pushesTags)
+        let (branch, remote, name, setUpstream, pushesTags, force) =
+            (branch, remote, trimmedName, setUpstream, pushesTags, force)
         Task {
-            await model.push(branch: branch, to: remote, as: name, setUpstream: setUpstream, includingTags: pushesTags)
+            await model.push(
+                branch: branch, to: remote, as: name, setUpstream: setUpstream, includingTags: pushesTags, force: force
+            )
         }
+    }
+}
+
+/// The Push sheet's account of what will happen: pure, so it can be tested.
+enum PushSheetText {
+    static func summary(
+        branch: String, destination: String, ahead: Int?, isNew: Bool, pushesTags: Bool, force: Bool
+    ) -> String {
+        var text: String
+        if isNew {
+            text = "Creates \(destination) from “\(branch)”"
+        } else if let ahead {
+            text = ahead == 0
+                ? "\(destination) already has every commit of “\(branch)”"
+                : "Sends \(ahead) \(ahead == 1 ? "commit" : "commits") of “\(branch)” to \(destination)"
+        } else {
+            text = "Sends “\(branch)” to \(destination)"
+        }
+        if pushesTags {
+            text += ", with every tag in the repository"
+        }
+        text += "."
+        if !force, !isNew {
+            text += " A push that would drop commits on the remote is refused."
+        }
+        return text
     }
 }
 

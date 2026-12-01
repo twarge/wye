@@ -115,24 +115,76 @@ public final class Transfer: Sendable {
 
     private let continuation: AsyncStream<TransferProgress>.Continuation
     private let cancelled = Atomic<Bool>(false)
-    private let heard = Mutex<[UInt8]>([])
+    private let session = Mutex<Session>(Session())
+
+    /// What happened during the operation, in order: what Wye did, as
+    /// notes, and what the server said between them, as it sent it.
+    private struct Session {
+        enum Entry {
+            case note(String)
+            case heard([UInt8])
+        }
+
+        var entries: [Entry] = []
+        var heardCount = 0
+    }
 
     /// As much of what the server says as is kept: plenty for its messages,
     /// and a bound on a server that never stops talking.
     static let serverOutputLimit = 64 * 1024
+    /// As many notes as are kept, for an operation that never ends.
+    static let noteLimit = 500
 
     /// Everything the server has said so far, as it sent it: progress it
     /// overwrote, a hook's output, a link to open a pull request. Read it
     /// with ``ServerMessages`` once the operation is over.
     public var serverOutput: String {
-        heard.withLock { String(decoding: $0, as: UTF8.self) }
+        session.withLock { session in
+            var bytes: [UInt8] = []
+            for case .heard(let heard) in session.entries {
+                bytes += heard
+            }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+    }
+
+    /// The operation as a transcript, a line each: what was asked of which
+    /// remote, each step taken, and what the server said, after "remote:"
+    /// as git prints it. For showing with a failure, where the error alone
+    /// does not say how far things got.
+    public var sessionLines: [String] {
+        session.withLock { session in
+            session.entries.flatMap { entry -> [String] in
+                switch entry {
+                case .note(let note): [note]
+                case .heard(let bytes):
+                    ServerMessages.lines(in: String(decoding: bytes, as: UTF8.self)).map { "remote: " + $0 }
+                }
+            }
+        }
+    }
+
+    /// Adds a line to the transcript: a step taken, or what came of one.
+    public func note(_ line: String) {
+        session.withLock { session in
+            guard session.entries.count < Self.noteLimit else { return }
+            session.entries.append(.note(line))
+        }
     }
 
     func hear(_ bytes: UnsafeBufferPointer<UInt8>) {
-        heard.withLock { kept in
-            let room = Self.serverOutputLimit - kept.count
+        session.withLock { session in
+            let room = Self.serverOutputLimit - session.heardCount
             guard room > 0 else { return }
-            kept.append(contentsOf: bytes.prefix(room))
+            let kept = Array(bytes.prefix(room))
+            session.heardCount += kept.count
+            // What the server says in one breath stays together, so a line
+            // sent in pieces reads as one.
+            if case .heard(let before)? = session.entries.last {
+                session.entries[session.entries.count - 1] = .heard(before + kept)
+            } else {
+                session.entries.append(.heard(kept))
+            }
         }
     }
 

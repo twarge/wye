@@ -14,6 +14,25 @@ import Testing
         #expect(notice.message == RemoteError.nonFastForward(branch: "main").localizedDescription)
     }
 
+    @Test func thePushSheetSaysWhatWillHappen() {
+        #expect(PushSheetText.summary(
+            branch: "topic", destination: "“origin/topic”", ahead: nil, isNew: true, pushesTags: false, force: false
+        ) == "Creates “origin/topic” from “topic”.")
+        #expect(PushSheetText.summary(
+            branch: "main", destination: "“origin/main”", ahead: 2, isNew: false, pushesTags: true, force: false
+        ) == "Sends 2 commits of “main” to “origin/main”, with every tag in the repository. "
+            + "A push that would drop commits on the remote is refused.")
+        #expect(PushSheetText.summary(
+            branch: "main", destination: "“origin/main”", ahead: 1, isNew: false, pushesTags: false, force: true
+        ) == "Sends 1 commit of “main” to “origin/main”.")
+        #expect(PushSheetText.summary(
+            branch: "main", destination: "“origin/main”", ahead: 0, isNew: false, pushesTags: false, force: false
+        ).hasPrefix("“origin/main” already has every commit of “main”."))
+        #expect(PushSheetText.summary(
+            branch: "main", destination: "“fork/other”", ahead: nil, isNew: false, pushesTags: false, force: false
+        ).hasPrefix("Sends “main” to “fork/other”."))
+    }
+
     @Test func aFailureOffersWhatWouldFixIt() {
         #expect(NoticeText.recoveries(for: RemoteError.nonFastForward(branch: "main")) == [.pull])
         #expect(NoticeText.recoveries(for: RemoteError.remoteMoved(branch: "main")) == [.fetch])

@@ -21,7 +21,7 @@ final class RemoteOperations {
     let autostash = AutostashBroker()
     var isConfirmingForcePush = false
     var isManagingRemotes = false
-    /// The remote sheet on screen: options, push to, remote branch and tag actions.
+    /// The remote sheet on screen: options, push, remote branch and tag actions.
     var sheet: RemoteSheet?
     /// Tags made here and pushed as they were made, by full name, so that
     /// undoing one can say the remotes keep it.
@@ -68,7 +68,8 @@ final class RemoteOperations {
 enum RemoteSheet: Identifiable, Hashable {
     case pullOptions
     case fetchOptions
-    /// Push a local branch, by full reference name, somewhere chosen.
+    /// Push a local branch, by full reference name: what goes where, to
+    /// look over and change. `nil` is the current branch.
     case pushTo(branch: String?)
     case editRemote(Remote)
     case renameRemote(Remote)
@@ -221,17 +222,45 @@ extension RepositoryModel {
 
     /// Pushes a local branch to a chosen remote and branch name, with every
     /// tag when `includingTags` says, or the setting when it is `nil`.
+    /// A forced push refuses if the remote branch moved since the last fetch.
     func push(
-        branch: String, to remote: String, as remoteBranch: String, setUpstream: Bool, includingTags: Bool? = nil
+        branch: String, to remote: String, as remoteBranch: String, setUpstream: Bool, includingTags: Bool? = nil,
+        force: Bool = false
     ) async {
         let includingTags = includingTags ?? pushesAllTags
-        await runRemote("Pushing") { repository, transfer, _ in
+        await runRemote(force ? "Force Pushing" : "Pushing") { repository, transfer, _ in
             let result = try await repository.push(
-                branch: branch, to: remote, as: remoteBranch, setUpstream: setUpstream, includingTags: includingTags,
-                credentials: CredentialStore.shared, transfer: transfer
+                branch: branch, to: remote, as: remoteBranch, setUpstream: setUpstream, force: force,
+                includingTags: includingTags, credentials: CredentialStore.shared, transfer: transfer
             )
             self.reportRejectedTags(of: result)
         }
+    }
+
+    /// Push, as the toolbar and the menus ask for it: the sheet that says
+    /// what will go where, to look over before it does.
+    func choosePush() {
+        remotes.sheet = .pushTo(branch: snapshot?.head.branchName)
+    }
+
+    /// The remote a branch, by full name, is pushed to unless another is
+    /// chosen: its upstream's, otherwise the default one.
+    func pushRemote(for branch: String) -> String? {
+        if let upstream = snapshot?.branches.first(where: { $0.id == branch })?.upstream?.name,
+           let remote = remoteNames.filter({ upstream.hasPrefix($0 + "/") }).max(by: { $0.count < $1.count }) {
+            return remote
+        }
+        return defaultRemoteName ?? remoteNames.first
+    }
+
+    /// The branch on `remote` a local branch goes to unless another is
+    /// named: its upstream there, otherwise one of its own name.
+    func pushDestination(for branch: String, on remote: String) -> String {
+        if let upstream = snapshot?.branches.first(where: { $0.id == branch })?.upstream?.name,
+           !remote.isEmpty, upstream.hasPrefix(remote + "/") {
+            return String(upstream.dropFirst(remote.count + 1))
+        }
+        return Self.displayName(ofReference: branch)
     }
 
     /// Tells the user which tags a branch push left behind, and why. The
@@ -388,6 +417,8 @@ extension RepositoryModel {
         // What the server said on the way: a hook's reason for refusing a
         // push, or where to open a pull request.
         let said = ServerMessages.lines(in: remotes.activity?.transfer.serverOutput ?? "")
+        // The whole exchange, for a failure: how far it got, and on what.
+        let session = remotes.activity?.transfer.sessionLines ?? []
         switch failure {
         case nil:
             notices.resolve(operation: done)
@@ -398,7 +429,7 @@ extension RepositoryModel {
             break
         case let error?:
             if presentsError {
-                notices.post(Notice(error, during: done, detail: said.isEmpty ? nil : said.joined(separator: "\n")))
+                notices.post(Notice(error, during: done, detail: session.isEmpty ? nil : session.joined(separator: "\n")))
             }
         }
         ActivityLog.shared.finish(logged, error: failure, transfer: remotes.activity?.progress, said: said)

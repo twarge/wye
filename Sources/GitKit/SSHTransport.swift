@@ -88,6 +88,7 @@ final class SSHTransport {
         let request = SSHKeyRequest(host: address.host, port: address.port, username: address.loginName)
         let provider = session?.credentials
         let keys = provider?.sshKeys(for: request) ?? []
+        session?.note(SessionText.ssh(host: address.host, username: address.loginName, keys: keys.count))
         return try SSHConnection.open(
             address, command: address.command(program), keys: keys, validator: provider,
             isCancelled: { [weak self] in self?.isCancelled ?? true }

@@ -91,7 +91,7 @@ enum QuickOpenCommand: String, CaseIterable, Hashable {
         case .showReflog: model?.selection = .reflog
         case .fetch: Task { await model?.fetch() }
         case .pull: Task { await model?.pull() }
-        case .push: Task { await model?.push() }
+        case .push: model?.choosePush()
         case .refresh: Task { await model?.refresh() }
         case .newBranch:
             if let commit = model?.newBranchStartingPoint { model?.present(.newBranch(at: commit)) }

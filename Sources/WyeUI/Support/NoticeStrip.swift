@@ -53,7 +53,7 @@ struct NoticeStripModifier: ViewModifier {
                     }
                     NoticeStrip(center: center, model: model)
                 }
-                .frame(maxWidth: 560)
+                .frame(maxWidth: 680)
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
             }
@@ -110,8 +110,8 @@ private struct NoticeStrip: View {
                     Button("Dismiss All") { center.dismissAll() }
                 }
                 .buttonStyle(.plain)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                .font(.body)
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
                 .glassEffect(.regular.interactive(), in: .capsule)
@@ -150,7 +150,9 @@ private extension Notice {
 }
 
 /// One notice: what happened, what can be done about it, and a way to
-/// send it off.
+/// send it off. In the system's own text: the title as a headline, the
+/// rest at body size in the label colour, so that it reads as the window's
+/// content does and not as a footnote to it.
 private struct NoticeCard: View {
     var notice: Notice
     var model: RepositoryModel?
@@ -161,37 +163,55 @@ private struct NoticeCard: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.openWindow) private var openWindow
     @Environment(WindowActions.self) private var actions: WindowActions?
-    @State private var showsDetail = false
+    @State private var showsDetail: Bool
+
+    init(notice: Notice, model: RepositoryModel?, isFloating: Bool, dismiss: @escaping () -> Void) {
+        self.notice = notice
+        self.model = model
+        self.isFloating = isFloating
+        self.dismiss = dismiss
+        // A failure's detail is the session that failed: what there is to
+        // read, so it is open from the start.
+        _showsDetail = State(initialValue: notice.kind == .failure)
+    }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: notice.symbol)
+                .font(.title2)
                 .foregroundStyle(notice.tint)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(notice.title)
                         .font(.headline)
                     if notice.count > 1 {
                         Text("×\(notice.count)")
-                            .font(.caption.monospacedDigit())
+                            .font(.body.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("\(notice.count) times")
                     }
                 }
                 Text(notice.message)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(.body)
+                    .foregroundStyle(.primary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 if showsDetail, let detail = notice.detail {
                     ScrollView {
                         Text(detail)
-                            .font(.caption.monospaced())
+                            .font(.body.monospaced())
+                            .foregroundStyle(.primary)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
                     }
-                    .frame(maxHeight: 140)
+                    .frame(maxHeight: 220)
+                    .background(.background.opacity(0.6), in: .rect(cornerRadius: 8))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8).strokeBorder(.separator)
+                    }
+                    .accessibilityLabel(notice.kind == .failure ? "Session" : "Details")
                 }
                 if !buttons.isEmpty || notice.detail != nil {
                     HStack(spacing: 8) {
@@ -200,13 +220,16 @@ private struct NoticeCard: View {
                                 perform(recovery)
                             }
                         }
-                        if notice.detail != nil {
-                            Button(showsDetail ? "Hide Details" : "Show Details") {
+                        if let detail = notice.detail {
+                            Button(showsDetail ? "Hide \(detailName)" : "Show \(detailName)") {
                                 withMotion { showsDetail.toggle() }
                             }
+                            Button("Copy") {
+                                Platform.copyToClipboard("\(notice.title)\n\(notice.message)\n\n\(detail)")
+                            }
+                            .help("Copy the message and the \(detailName.lowercased())")
                         }
                     }
-                    .controlSize(.small)
                     .padding(.top, 2)
                 }
             }
@@ -217,10 +240,15 @@ private struct NoticeCard: View {
                 .foregroundStyle(.secondary)
                 .help("Dismiss")
         }
-        .padding(12)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(NoticeSurface(tint: notice.tint, isFloating: isFloating))
+        .modifier(NoticeSurface(tint: notice.tint, isFloating: isFloating, isProminent: notice.kind == .failure))
         .accessibilityElement(children: .contain)
+    }
+
+    /// What a failure's detail is: the exchange with the remote.
+    private var detailName: String {
+        notice.kind == .failure ? "Session" : "Details"
     }
 
     /// The recoveries this place can carry out: those that act on a
@@ -269,16 +297,26 @@ private struct NoticeCard: View {
 private struct NoticeSurface: ViewModifier {
     var tint: Color
     var isFloating: Bool
+    /// A failure stands out from what it lies over: a border in its
+    /// colour and a shadow under it.
+    var isProminent = false
 
     func body(content: Content) -> some View {
         if isFloating {
             content
-                .glassEffect(.regular.tint(tint.opacity(0.12)), in: .rect(cornerRadius: 16))
+                .glassEffect(.regular.tint(tint.opacity(isProminent ? 0.2 : 0.12)), in: .rect(cornerRadius: 16))
+                .overlay {
+                    if isProminent {
+                        RoundedRectangle(cornerRadius: 16).strokeBorder(tint.opacity(0.55), lineWidth: 1.5)
+                    }
+                }
+                .shadow(color: .black.opacity(isProminent ? 0.25 : 0), radius: 18, y: 6)
         } else {
             content
-                .background(tint.opacity(0.1), in: .rect(cornerRadius: 10))
+                .background(tint.opacity(isProminent ? 0.14 : 0.1), in: .rect(cornerRadius: 10))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.25))
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(tint.opacity(isProminent ? 0.55 : 0.25), lineWidth: isProminent ? 1.5 : 1)
                 }
         }
     }

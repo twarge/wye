@@ -59,8 +59,16 @@ final class RemoteSession {
         guard code < 0 else { return }
         let error = GitError.last(code: code)
         if isCancelled { throw CancellationError() }
+        // libgit2's own words go in the transcript even when a better
+        // explanation is thrown: they say where it stopped.
+        note("libgit2: \(error.message) (\(code))")
         if let failure { throw failure }
         throw error
+    }
+
+    /// Adds a line to the transfer's transcript.
+    func note(_ line: String) {
+        transfer?.note(line)
     }
 
     var payload: UnsafeMutableRawPointer {
@@ -80,6 +88,9 @@ final class RemoteSession {
         let now = ContinuousClock.now
         let isFinal = progress.total > 0 && progress.completed >= progress.total
         guard progress.phase != lastPhase || isFinal || now - lastReport >= .milliseconds(50) else { return }
+        if progress.phase != lastPhase {
+            transfer.note(progress.phase.sessionNote)
+        }
         lastPhase = progress.phase
         lastReport = now
         transfer.report(progress)
@@ -103,14 +114,17 @@ final class RemoteSession {
         // Asked again: the remote refused what was given the first time.
         // Asking the provider again would only get the same answer.
         guard credentialAttempts == 1 else {
+            note("\(host) refused the credentials")
             failure = .credentialsRejected(host: host, username: username)
             return GIT_EAUTH.rawValue
         }
         let request = CredentialRequest(url: url, host: host, username: username)
         guard let credential = credentials?.credential(for: request) else {
+            note("\(host) asks for credentials, and none are saved")
             failure = .credentialsRequired(host: host, username: username)
             return GIT_EAUTH.rawValue
         }
+        note("\(host) asks for credentials: signing in as \(credential.username)")
         return git_credential_userpass_plaintext_new(out, credential.username, credential.token)
     }
 
@@ -174,8 +188,14 @@ final class RemoteSession {
 
         callbacks.push_update_reference = { reference, status, payload in
             // A status is the remote's reason for refusing that reference.
-            guard let session = RemoteSession.from(payload), let reference, let status else { return 0 }
-            session.rejections.append((String(cString: reference), String(cString: status)))
+            guard let session = RemoteSession.from(payload), let reference else { return 0 }
+            let name = String(cString: reference)
+            guard let status else {
+                session.note("ok \(name)")
+                return 0
+            }
+            session.rejections.append((name, String(cString: status)))
+            session.note("rejected \(name): \(String(cString: status))")
             return 0
         }
 
@@ -197,6 +217,7 @@ final class RemoteSession {
                             return GIT_EUSER.rawValue
                         }
                         session.tagConflicts.append(name)
+                        session.note("left out \(name): the remote has it on another commit")
                     } else if actual == nil {
                         session.tagUpdates.insert(name)
                     }
@@ -206,6 +227,7 @@ final class RemoteSession {
                 if actual != expected {
                     let branch = name.hasPrefix("refs/heads/") ? String(name.dropFirst("refs/heads/".count)) : name
                     session.failure = .remoteMoved(branch: branch)
+                    session.note("stopped: \(name) on the remote is not where the last fetch left it")
                     return GIT_EUSER.rawValue
                 }
             }
