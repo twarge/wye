@@ -79,6 +79,29 @@ public struct WyeScene: Scene {
     }
 }
 
+/// Keeps what a window shows of its repository as that changes: in the
+/// window's own storage, as the window last seen, and as how its repository
+/// was left.
+private struct WindowStateKeeper: View {
+    var model: RepositoryModel?
+    @Binding var savedView: String?
+
+    var body: some View {
+        Color.clear
+            .onChange(of: model.map(SavedWindow.init)) { old, new in
+                savedView = new?.encoded
+                if let new {
+                    WindowRestoration.last = new
+                    // For the next window to open this repository, whichever it is.
+                    WindowRestoration.remember(new)
+                } else if WindowRestoration.last?.repository == old?.repository {
+                    // Back to the list of repositories.
+                    WindowRestoration.last = nil
+                }
+            }
+    }
+}
+
 /// One window: the list of repositories, or the repository opened from it.
 struct RootView: View {
     @Environment(RepositoryLibrary.self) private var library
@@ -155,15 +178,10 @@ struct RootView: View {
             // Nothing to reopen, or it could not be: the list of repositories.
             if arriving == nil { isReopening = false }
         }
-        .onChange(of: model.map(SavedWindow.init)) { old, new in
-            savedView = new?.encoded
-            if let new {
-                WindowRestoration.last = new
-            } else if WindowRestoration.last?.repository == old?.repository {
-                // Back to the list of repositories.
-                WindowRestoration.last = nil
-            }
-        }
+        // Its own view, so that what it reads of the repository (the
+        // selections, and where each list is scrolled to) is not something
+        // the whole window is made again for.
+        .background { WindowStateKeeper(model: model, savedView: $savedView) }
         .onOpenURL { url in
             if let link = WyeLink(url) {
                 LinkRouter.shared.request(link)
@@ -195,7 +213,9 @@ struct RootView: View {
     }
 
     /// Opens a repository in this window, showing what `saved` says when it
-    /// is for the same repository.
+    /// is for the same repository: what this window showed of it when the
+    /// app quit. Without that, it opens as the last window to show it left
+    /// it, with the same things selected and its lists where they were.
     ///
     /// The window turns to it once its references and the top of its
     /// history are read, which begins at once and is a matter of
@@ -205,7 +225,8 @@ struct RootView: View {
     private func open(_ bookmark: RepositoryBookmark, restoring saved: SavedWindow? = nil) {
         do {
             let opened = try RepositoryModel(bookmark: bookmark, access: library.access(to: bookmark))
-            if let saved { opened.restore(saved) }
+            let own = saved.flatMap { $0.repository == bookmark.id ? $0 : nil }
+            if let saved = own ?? WindowRestoration.remembered(for: bookmark.id) { opened.restore(saved) }
             opened.beginLoading()
             arriving = opened
             Task {

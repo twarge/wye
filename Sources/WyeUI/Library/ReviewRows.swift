@@ -92,14 +92,36 @@ struct ReviewWork: View {
     }
 }
 
-/// Which repositories the list shows opened on what they fold away, kept
-/// for as long as the app runs: the list is made anew each time it is shown.
+/// Which repositories the list shows opened on what they fold away: the
+/// list is made anew each time it is shown, and opens as it was left,
+/// between launches too.
 @MainActor
 @Observable
 final class ReviewExpansion {
-    static let shared = ReviewExpansion()
+    static let shared = ReviewExpansion(defaults: .standard)
 
-    var expanded: Set<UUID> = []
+    static let key = "repositoryList.expanded"
+
+    var expanded: Set<UUID> {
+        didSet {
+            guard expanded != oldValue else { return }
+            defaults?.set(expanded.map(\.uuidString).sorted(), forKey: Self.key)
+        }
+    }
+
+    private let defaults: UserDefaults?
+
+    /// - Parameter defaults: Where it is kept; `nil` keeps it for this run only.
+    init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        expanded = Set((defaults?.stringArray(forKey: Self.key) ?? []).compactMap(UUID.init(uuidString:)))
+    }
+
+    /// Forgets repositories no longer listed.
+    func retain(_ ids: Set<UUID>) {
+        guard !expanded.isSubset(of: ids) else { return }
+        expanded.formIntersection(ids)
+    }
 }
 
 /// An active branch whose newest pushed commit failed its checks: the

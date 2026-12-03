@@ -1,7 +1,7 @@
 import Foundation
 
 /// How a file differs between two sides of a comparison.
-public enum FileChange: Hashable, Sendable {
+public enum FileChange: String, Hashable, Sendable, Codable {
     case added
     case modified
     case deleted
@@ -107,7 +107,7 @@ public struct FileDiff: Identifiable, Hashable, Sendable {
 }
 
 /// A file in the working copy that differs from `HEAD`.
-public struct StatusEntry: Identifiable, Hashable, Sendable {
+public struct StatusEntry: Identifiable, Hashable, Sendable, Codable {
     public var path: String
     /// The path in `HEAD`, when the file was renamed.
     public var originalPath: String?

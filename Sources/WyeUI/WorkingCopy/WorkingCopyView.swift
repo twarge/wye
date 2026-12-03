@@ -91,6 +91,9 @@ struct WorkingCopyView: View {
             }
         }
         .listStyle(.plain)
+        .remembersScroll(from: { model.viewMemory.mark(for: .workingCopy) }, isRecording: !isFiltering) {
+            model.viewMemory.note($0, for: .workingCopy)
+        }
         // A file staged or unstaged moves from one section to the other.
         .animation(Platform.reducesMotion ? nil : .snappy, value: model.workingCopy.entries)
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in

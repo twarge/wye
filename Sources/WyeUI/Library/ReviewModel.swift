@@ -5,7 +5,7 @@ import Observation
 /// A local branch, other than the checked-out one, whose upstream has
 /// commits it lacks: something to pull that the checked-out branch's own
 /// count does not show.
-struct BranchToPull: Identifiable, Hashable, Sendable {
+struct BranchToPull: Identifiable, Hashable, Sendable, Codable {
     /// The branch as people write it: `release`.
     var name: String
     /// Its upstream's name: `origin/release`.
@@ -41,7 +41,7 @@ struct BranchToPull: Identifiable, Hashable, Sendable {
 /// the commits there are to pull, on its branch or another, the active
 /// branches whose checks failed, and the pull requests that wait for the
 /// account's review.
-struct RepositoryReview: Identifiable, Hashable, Sendable {
+struct RepositoryReview: Identifiable, Hashable, Sendable, Codable {
     var id: UUID
     var name: String
     /// The checked-out branch; `nil` when `HEAD` is detached.
@@ -213,14 +213,22 @@ struct ReviewTotals: Hashable, Sendable {
     }
 }
 
-/// Reads every listed repository for the list of repositories: one at a
+/// Reads every listed repository for the list of repositories: a few at a
 /// time, off the main thread, each shown as soon as it is read. Each
 /// repository's hosting services are asked, meanwhile and a few at a time,
 /// for the pull requests that wait for the account's review and for the
 /// checks of its active branches.
+///
+/// The app has one, `shared`, for every window's list: a list is made anew
+/// each time it is shown, and opens with what the last one knew. That is
+/// kept between launches too, so the list is whole from the start and the
+/// repositories are read again behind it.
 @MainActor
 @Observable
 final class ReviewModel {
+    /// The one every window's list of repositories shows.
+    static let shared = ReviewModel(board: .shared, store: SavedReviews.standard)
+
     private(set) var reviews: [UUID: RepositoryReview] = [:]
     /// The repositories whose folders are gone, or hold no repository now.
     private(set) var missing: Set<UUID> = []
@@ -242,8 +250,23 @@ final class ReviewModel {
     private let requests: ReviewRequests
     private let checks: ReviewChecks
     private let board: RepositoryStatusBoard?
+    /// Where what is known is kept between launches; `nil` keeps nothing.
+    private let store: CachedFile<SavedReviews>?
+    /// The read under way, which serves whoever asks for the same meanwhile.
+    @ObservationIgnored private var underWay: Load?
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
 
     static let commitLimit = 30
+    /// How many repositories are read at once. Reading one is mostly
+    /// looking through its files, which several can do side by side; more
+    /// than a few gain little, and take the disk from an opening window.
+    nonisolated static let concurrentReads = 4
+
+    private struct Load {
+        var ids: [UUID]
+        var asksAgain: Bool
+        var task: Task<Void, Never>
+    }
 
     /// - Parameters:
     ///   - requests: Who asks the hosting services for pull requests to
@@ -252,10 +275,27 @@ final class ReviewModel {
     ///     `nil` for the one that asks as `requests` does.
     ///   - board: Where each repository's status goes as it is read, for
     ///     the widgets, the menu bar and the Finder; `nil` tells no one.
-    init(requests: ReviewRequests = .shared, checks: ReviewChecks? = nil, board: RepositoryStatusBoard? = nil) {
+    ///   - store: Where what is known is kept between launches, and read
+    ///     from now; `nil` starts knowing nothing and keeps nothing.
+    init(
+        requests: ReviewRequests = .shared, checks: ReviewChecks? = nil, board: RepositoryStatusBoard? = nil,
+        store: CachedFile<SavedReviews>? = nil
+    ) {
         self.requests = requests
         self.checks = checks ?? requests.checks
         self.board = board
+        self.store = store
+        if let saved = store?.load(), saved.version == SavedReviews.currentVersion {
+            reviews = Dictionary(saved.reviews.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            missing = Set(saved.missing)
+        }
+    }
+
+    /// Whether each of these repositories has been read, in this run or,
+    /// as kept from it, an earlier one: what the list says of them all
+    /// together then stands on something.
+    func knows(_ ids: [UUID]) -> Bool {
+        hasLoaded || ids.allSatisfy { reviews[$0] != nil || missing.contains($0) }
     }
 
     /// The repositories with something to look at, by name.
@@ -269,26 +309,89 @@ final class ReviewModel {
     ///
     /// - Parameter asksAgain: Whether to ask the services again whatever
     ///   they said lately, as when the user pulls to refresh.
+    ///
+    /// One read serves every list that asks for it: a second window's list,
+    /// asking while the first's is read, waits for that one. A read once
+    /// begun is finished, whether or not the list that asked is still on
+    /// screen, so that the next list to open has it.
     func load(_ bookmarks: [RepositoryBookmark], from library: RepositoryLibrary, asksAgain: Bool = false) async {
+        let ids = bookmarks.map(\.id)
+        while let current = underWay {
+            await current.task.value
+            if current.ids == ids, current.asksAgain || !asksAgain { return }
+        }
+        let task = Task {
+            await readAll(bookmarks, from: library, asksAgain: asksAgain)
+            // Before it is over, so that nobody waits for one that is.
+            underWay = nil
+        }
+        underWay = Load(ids: ids, asksAgain: asksAgain, task: task)
+        await task.value
+    }
+
+    private func readAll(_ bookmarks: [RepositoryBookmark], from library: RepositoryLibrary, asksAgain: Bool) async {
         isLoading = true
         defer { isLoading = false }
         let listed = Set(bookmarks.map(\.id))
-        for id in reviews.keys where !listed.contains(id) { reviews[id] = nil }
+        for id in reviews.keys where !listed.contains(id) { set(nil, for: id) }
         for id in remotes.keys where !listed.contains(id) { remotes[id] = nil }
         for id in tips.keys where !listed.contains(id) { tips[id] = nil }
-        missing.formIntersection(listed)
+        if !missing.isSubset(of: listed) {
+            missing.formIntersection(listed)
+            scheduleSave()
+        }
         board?.retain(listed)
-        await withTaskGroup(of: Void.self) { group in
-            for bookmark in bookmarks {
-                guard !Task.isCancelled else { break }
-                await read(bookmark, from: library)
-                let id = bookmark.id
-                // Asked while the next repository is read.
-                group.addTask { await self.lookUpReviewRequests(for: id, asksAgain: asksAgain) }
-                group.addTask { await self.lookUpChecks(for: id, asksAgain: asksAgain) }
+        // A repository read, by its identifier; `nil` when a service answered.
+        await withTaskGroup(of: UUID?.self) { group in
+            var waiting = bookmarks.makeIterator()
+            var reading = 0
+            while reading < Self.concurrentReads, let bookmark = waiting.next() {
+                group.addTask { await self.read(bookmark, from: library); return bookmark.id }
+                reading += 1
             }
-            if !Task.isCancelled { hasLoaded = true }
+            while reading > 0, let finished = await group.next() {
+                guard let id = finished else { continue }
+                reading -= 1
+                // Asked while the other repositories are read.
+                group.addTask { await self.lookUpReviewRequests(for: id, asksAgain: asksAgain); return nil }
+                group.addTask { await self.lookUpChecks(for: id, asksAgain: asksAgain); return nil }
+                if let bookmark = waiting.next() {
+                    group.addTask { await self.read(bookmark, from: library); return bookmark.id }
+                    reading += 1
+                }
+            }
+            hasLoaded = true
             isLoading = false
+        }
+    }
+
+    /// Shows what is known of a repository now, or with `nil` that nothing
+    /// is. Only when that differs: a list read again with nothing changed
+    /// is not laid out again.
+    private func set(_ review: RepositoryReview?, for id: UUID) {
+        guard reviews[id] != review else { return }
+        reviews[id] = review
+        scheduleSave()
+    }
+
+    private func setMissing(_ isMissing: Bool, for id: UUID) {
+        guard missing.contains(id) != isMissing else { return }
+        if isMissing { missing.insert(id) } else { missing.remove(id) }
+        scheduleSave()
+    }
+
+    /// Keeps what is known for the next launch: once, a moment after the
+    /// last of a run of changes.
+    private func scheduleSave() {
+        guard let store else { return }
+        pendingSave?.cancel()
+        pendingSave = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            let saved = SavedReviews(
+                reviews: self.reviews.values.sorted { $0.id.uuidString < $1.id.uuidString }, missing: self.missing.sorted { $0.uuidString < $1.uuidString }
+            )
+            await Task.detached(priority: .utility) { store.save(saved) }.value
         }
     }
 
@@ -325,10 +428,10 @@ final class ReviewModel {
             let commits = Set(reading.tips.map(\.commit))
             reading.review.failedChecks = heard.failedChecks.filter { commits.contains($0.commit) }
         }
-        reviews[id] = reading.review
+        set(reading.review, for: id)
         remotes[id] = reading.remotes
         tips[id] = reading.tips
-        missing.remove(id)
+        setMissing(false, for: id)
         if let board {
             board.record(reading.status)
             FinderStatusPublisher.publish(
@@ -339,10 +442,10 @@ final class ReviewModel {
 
     /// A repository that could not be read: nothing is known of it.
     private func forget(_ id: UUID, isMissing: Bool) {
-        reviews[id] = nil
+        set(nil, for: id)
         remotes[id] = nil
         tips[id] = nil
-        if isMissing { missing.insert(id) } else { missing.remove(id) }
+        setMissing(isMissing, for: id)
     }
 
     /// Takes how many times the accounts have changed, so that a service
@@ -359,7 +462,9 @@ final class ReviewModel {
             show(.none, for: id)
             return
         }
-        let answer = await requests.reviewRequests(for: remotes, asksAgain: asksAgain)
+        // A service that never answered leaves what the list kept of it
+        // from an earlier run.
+        guard let answer = await requests.heardReviewRequests(for: remotes, asksAgain: asksAgain) else { return }
         // Not shown where the repository's remotes changed while it was asked.
         guard !Task.isCancelled, self.remotes[id] == remotes else { return }
         show(answer, for: id)
@@ -370,7 +475,7 @@ final class ReviewModel {
               review.reviewRequests != answer.requests || review.hasMoreReviewRequests != answer.hasMore else { return }
         review.reviewRequests = answer.requests
         review.hasMoreReviewRequests = answer.hasMore
-        reviews[id] = review
+        set(review, for: id)
     }
 
     /// Asks a repository's hosting services how the checks of its active
@@ -380,7 +485,7 @@ final class ReviewModel {
             show([], for: id)
             return
         }
-        let failed = await checks.failedChecks(for: remotes, tips: tips, asksAgain: asksAgain)
+        guard let failed = await checks.heardFailedChecks(for: remotes, tips: tips, asksAgain: asksAgain) else { return }
         // Not shown where the repository's remotes or branches changed while it was asked.
         guard !Task.isCancelled, self.remotes[id] == remotes, self.tips[id] == tips else { return }
         show(failed, for: id)
@@ -389,7 +494,7 @@ final class ReviewModel {
     private func show(_ failed: [FailedCheck], for id: UUID) {
         guard var review = reviews[id], review.failedChecks != failed else { return }
         review.failedChecks = failed
-        reviews[id] = review
+        set(review, for: id)
     }
 
     /// Pushes the checked-out branch, as the Push intent does, then reads
@@ -435,8 +540,12 @@ final class ReviewModel {
         at url: URL, id: UUID, name: String, layout: RepositoryInterfaceState.Stored = .init()
     ) async throws -> Reading {
         let repository = try Repository(at: url)
-        let snapshot = try await repository.snapshot()
-        let entries = try await repository.status()
+        // In one turn; and without looking through each submodule's working
+        // tree for the snapshot, which the status does anyway and nothing
+        // here reads from the snapshot: that alone was half of a read.
+        let (snapshot, entries) = try await repository.read { repository in
+            (try repository.snapshot(scanningSubmodules: false), try repository.status())
+        }
         let head = snapshot.branches.first { $0.isHead }
         var commits: [Commit] = []
         if let head, let upstream = head.upstream, upstream.ahead > 0 {

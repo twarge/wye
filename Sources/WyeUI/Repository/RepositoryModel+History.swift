@@ -54,7 +54,11 @@ extension RepositoryModel {
     /// sidebar points at in the full history, and scrolls to it.
     func revealSelectedReference() async {
         guard let reference = referenceToReveal, let target = commitToReveal else { return }
-        await history.select(target)
+        // The one a reopened window had selected leaves its list where it
+        // was left; one selected since scrolls to its commit.
+        let isRestored = restoredReference == reference
+        restoredReference = nil
+        await history.select(target, yieldingToRememberedScroll: isRestored)
         // Arrowing on through the sidebar has selected another one.
         guard !Task.isCancelled, referenceToReveal == reference else { return }
         referenceToReveal = nil
@@ -63,17 +67,30 @@ extension RepositoryModel {
     // MARK: Reopening
 
     /// Shows what a window showed when it closed: the sidebar's selection,
-    /// and the commit selected in the history once that is on screen.
+    /// the commit selected in the history once that is on screen, the file
+    /// shown in the working copy if it is still changed, and each list
+    /// where it was scrolled to.
     func restore(_ saved: SavedWindow) {
         guard saved.repository == id else { return }
+        viewMemory.restore(saved.scroll ?? [:])
         if let selection = saved.selection {
             self.selection = selection
             restoredSelection = selection
+            if selection.isReference { restoredReference = selection }
         }
-        if let commit = saved.commitID {
+        if let file = saved.workingCopyFile {
+            // The first refresh drops it if the file is no longer changed.
+            workingCopy.selection = file
+        }
+        if saved.commitIsHead == true {
+            // Whatever is checked out now: see `selectHeadOnOpening()`. A
+            // branch or tag selected in the sidebar keeps its own commit.
+            restoresHead = true
+        } else if let commit = saved.commitID {
             commitToRestore = commit
             // The saved commit, not the one the branch or tag points at.
             referenceToReveal = nil
+            restoredReference = nil
         }
     }
 
@@ -83,7 +100,7 @@ extension RepositoryModel {
         guard let commit = commitToRestore, selection?.historyScope != nil, referenceToReveal == nil else { return }
         commitToRestore = nil
         // Quietly, if no branch or tag leads to it any more.
-        _ = await history.select(commit)
+        _ = await history.select(commit, yieldingToRememberedScroll: true)
     }
 
     /// Selects the commit the checked-out branch points at the first time
@@ -93,11 +110,12 @@ extension RepositoryModel {
     func selectHeadOnOpening() async {
         guard selectsHeadOnOpening, selection == .history, let snapshot else { return }
         selectsHeadOnOpening = false
+        restoresHead = false
         guard history.selection == nil, history.multipleSelection.isEmpty,
               let target = snapshot.head.target else { return }
         // Only where the list shows it: not out of a search or past a filter.
         guard history.contains(target) else { return }
-        await history.select(target)
+        await history.select(target, yieldingToRememberedScroll: true)
     }
 
     /// Goes to the full history in place of a restored branch, tag, remote

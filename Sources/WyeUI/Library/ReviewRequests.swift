@@ -3,7 +3,7 @@ import GitKit
 
 /// A pull request that asks the signed-in account for review, as the Review
 /// lists it.
-struct ReviewRequest: Identifiable, Hashable, Sendable {
+struct ReviewRequest: Identifiable, Hashable, Sendable, Codable {
     /// `host/owner/project`: the repository it is on.
     var repository: String
     var kind: HostingKind
@@ -126,14 +126,24 @@ final class ReviewRequests {
     ///
     /// - Parameter asksAgain: Whether to ask whatever was heard lately.
     func reviewRequests(for remotes: [Remote], asksAgain: Bool = false) async -> Answer {
+        await heardReviewRequests(for: remotes, asksAgain: asksAgain) ?? .none
+    }
+
+    /// The same, but `nil` where there are services to ask and none of
+    /// them has answered in this run: what the list kept of them from an
+    /// earlier run then stands, as an answer kept here would.
+    func heardReviewRequests(for remotes: [Remote], asksAgain: Bool = false) async -> Answer? {
         var answer = Answer()
-        for source in await sources(for: remotes) {
+        let sources = await sources(for: remotes)
+        var isHeard = sources.isEmpty
+        for source in sources {
             await refresh(source, asksAgain: asksAgain)
             guard let kept = kept[source.id] else { continue }
+            isHeard = true
             answer.requests += kept.answer.requests
             answer.hasMore = answer.hasMore || kept.answer.hasMore
         }
-        return answer
+        return isHeard ? answer : nil
     }
 
     /// The repositories to ask about for a folder's remotes, each with an

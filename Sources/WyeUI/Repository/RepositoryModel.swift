@@ -113,6 +113,7 @@ final class RepositoryModel: Identifiable {
             // Selecting a branch, tag or stash again, from Quick Open or a
             // link, goes back to its commit too.
             referenceToReveal = selection?.isReference == true ? selection : nil
+            if selection != restoredReference { restoredReference = nil }
             // At once, where the full history is on screen already, so Back
             // and Forward see one step; `revealSelectedReference()` scrolls to it.
             if let commit = commitToReveal, history.scope == .allReferences {
@@ -132,6 +133,15 @@ final class RepositoryModel: Identifiable {
     /// Whether the full history has yet to select the checked-out branch's
     /// commit, as it does once. See `selectHeadOnOpening()`.
     @ObservationIgnored var selectsHeadOnOpening = true
+    /// Whether a reopened window had the checked-out commit selected, and
+    /// is to have whatever is checked out now. See `restore(_:)`.
+    @ObservationIgnored var restoresHead = false
+    /// The branch, tag or stash a reopened window had selected, while it
+    /// is still the one selected: its commit is selected without scrolling
+    /// a list that reopens where it was left. See `revealSelectedReference()`.
+    @ObservationIgnored var restoredReference: SidebarItem?
+    /// Where the window's lists are scrolled to.
+    let viewMemory = ViewMemory()
     var workingCopy = WorkingCopyState()
     /// What went wrong and what operations left behind, for the strip at
     /// the top of the window. Nothing here stops the user working.

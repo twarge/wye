@@ -23,6 +23,9 @@ struct ReflogView: View {
             }
         }
         .listStyle(.plain)
+        .remembersScroll(from: { model.viewMemory.mark(for: .reflog) }, isReady: reflog.isLoaded) {
+            model.viewMemory.note($0, for: .reflog)
+        }
         .overlay {
             if reflog.isLoaded, reflog.entries.isEmpty {
                 ContentUnavailableView("No Reflog", systemImage: "list.bullet.rectangle",

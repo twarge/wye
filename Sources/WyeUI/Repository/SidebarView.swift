@@ -230,6 +230,9 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .remembersScroll(from: { model.viewMemory.mark(for: .sidebar) }, isRecording: !isFiltering) {
+            model.viewMemory.note($0, for: .sidebar)
+        }
         .onChange(of: isFiltering) {
             closedWhileFiltering = []
         }

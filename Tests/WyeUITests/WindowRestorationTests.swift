@@ -61,6 +61,116 @@ import Testing
         #expect(SavedWindow(encoded: "not a window") == nil)
     }
 
+    @Test func aWindowSavedBeforeThereWasMoreToKeepStillOpens() throws {
+        let id = UUID()
+        let old = try #require(SavedWindow(encoded: #"{"repository":"\#(id.uuidString)","commit":"abc"}"#))
+        #expect(old == SavedWindow(repository: id, commit: "abc"))
+        #expect(old.scroll == nil)
+        #expect(old.commitIsHead == nil)
+        // And one with nothing more to keep is kept as it always was.
+        let encoded = try #require(SavedWindow(repository: id, selection: .history).encoded)
+        #expect(!encoded.contains("scroll"))
+        #expect(!encoded.contains("commitIsHead"))
+        #expect(!encoded.contains("workingCopyFile"))
+    }
+
+    @Test func aSavedWindowKeepsItsListsPlacesAndItsFile() throws {
+        let saved = SavedWindow(
+            repository: UUID(), selection: .workingCopy, commit: nil, commitIsHead: true, workingCopyFile: "Sources/a.swift",
+            scroll: [
+                .history: ScrollMark(y: 1200, anchor: .init(name: "abc", offset: 6), rows: 90), .sidebar: ScrollMark(y: 40),
+            ]
+        )
+        let encoded = try #require(saved.encoded)
+        #expect(SavedWindow(encoded: encoded) == saved)
+        // Each list by its name, so that one added later is no trouble.
+        #expect(encoded.contains(#""history":{"#))
+        #expect(encoded.contains(#""sidebar":{"#))
+    }
+
+    @Test func aRepositoryIsRememberedAsItsLastWindowLeftIt() throws {
+        let suite = "WyeUITests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let (one, two) = (UUID(), UUID())
+        #expect(WindowRestoration.remembered(for: one, in: defaults) == nil)
+
+        let first = SavedWindow(repository: one, selection: .reflog, scroll: [.reflog: ScrollMark(y: 300)])
+        WindowRestoration.remember(first, in: defaults)
+        WindowRestoration.remember(SavedWindow(repository: two, selection: .stashes), in: defaults)
+        #expect(WindowRestoration.remembered(for: one, in: defaults) == first)
+        #expect(WindowRestoration.remembered(for: two, in: defaults)?.selection == .stashes)
+        // The last to say.
+        let later = SavedWindow(repository: one, selection: .history)
+        WindowRestoration.remember(later, in: defaults)
+        #expect(WindowRestoration.remembered(for: one, in: defaults) == later)
+
+        WindowRestoration.forget(one, in: defaults)
+        #expect(WindowRestoration.remembered(for: one, in: defaults) == nil)
+        #expect(WindowRestoration.remembered(for: two, in: defaults) != nil)
+    }
+
+    @Test func aWindowLeftOnTheCheckedOutCommitReopensOnWhateverIsCheckedOutBy() async throws {
+        let scratch = try await Scratch()
+        defer { scratch.remove() }
+        let model = scratch.model
+        // Left when the older commit was the checked-out one.
+        model.restore(SavedWindow(repository: model.id, selection: .history, commit: scratch.first.hex, commitIsHead: true))
+        // Kept as it was while the history has yet to load.
+        #expect(SavedWindow(model).commitIsHead == true)
+
+        await scratch.open()
+        #expect(model.history.selection == scratch.second)
+        #expect(SavedWindow(model).commit == scratch.second.hex)
+        #expect(SavedWindow(model).commitIsHead == true)
+        // The commit a window opens with leaves the list where it was left.
+        #expect(model.history.scrollYieldsToRememberedPlace)
+
+        // Another commit is that commit, wherever the branch goes.
+        model.history.selection = scratch.first
+        #expect(SavedWindow(model).commit == scratch.first.hex)
+        #expect(SavedWindow(model).commitIsHead == nil)
+    }
+
+    @Test func aReopenedWindowTakesItsListsPlacesAndItsFile() async throws {
+        let scratch = try await Scratch()
+        defer { scratch.remove() }
+        let model = scratch.model
+        try Data("changed\n".utf8).write(to: scratch.folder.appending(path: "a.txt"))
+        model.restore(SavedWindow(
+            repository: model.id, selection: .workingCopy, workingCopyFile: "a.txt",
+            scroll: [.history: ScrollMark(y: 300, rows: 20), .workingCopy: ScrollMark(y: 80)]
+        ))
+        #expect(model.selection == .workingCopy)
+        #expect(model.workingCopy.selection == "a.txt")
+        #expect(model.viewMemory.mark(for: .history) == ScrollMark(y: 300, rows: 20))
+        #expect(model.viewMemory.mark(for: .workingCopy) == ScrollMark(y: 80))
+
+        await scratch.open()
+        #expect(model.workingCopy.selection == "a.txt")
+        #expect(model.workingCopy.listSelection == [.item("a.txt")])
+
+        // What it keeps next is what its lists say since; one back at its
+        // top has nothing to go back to.
+        model.viewMemory.note(ScrollMark(y: 0), for: .workingCopy)
+        model.viewMemory.note(ScrollMark(y: 500), for: .sidebar)
+        let kept = SavedWindow(model)
+        #expect(kept.scroll == [.history: ScrollMark(y: 300, rows: 20), .sidebar: ScrollMark(y: 500)])
+        #expect(kept.workingCopyFile == "a.txt")
+        #expect(SavedWindow(encoded: kept.encoded) == kept)
+    }
+
+    @Test func aFileNoLongerChangedIsNotShown() async throws {
+        let scratch = try await Scratch()
+        defer { scratch.remove() }
+        let model = scratch.model
+        model.restore(SavedWindow(repository: model.id, selection: .workingCopy, workingCopyFile: "a.txt"))
+        await scratch.open()
+        #expect(model.selection == .workingCopy)
+        #expect(model.workingCopy.selection == nil)
+        #expect(SavedWindow(model).workingCopyFile == nil)
+    }
+
     @Test func aReopenedWindowSelectsTheCommitItHad() async throws {
         let scratch = try await Scratch()
         defer { scratch.remove() }
@@ -98,6 +208,15 @@ import Testing
         model.restore(SavedWindow(repository: model.id, selection: .branch(scratch.topic)))
         await scratch.open()
         #expect(model.history.selection == scratch.first)
+        // The branch a window reopens on leaves its list where it was left…
+        #expect(model.history.scrollYieldsToRememberedPlace)
+
+        // …and one selected since is scrolled to.
+        let main = try #require(model.snapshot?.head.branchName)
+        model.selection = .branch(main)
+        await scratch.open()
+        #expect(model.history.selection == scratch.second)
+        #expect(!model.history.scrollYieldsToRememberedPlace)
     }
 
     @Test func aCommitWaitsForTheHistoryToBeShown() async throws {

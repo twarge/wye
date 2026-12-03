@@ -25,6 +25,27 @@ final class HistoryModel {
         enum ID: Hashable {
             case heading(OID)
             case commit(OID)
+
+            private static let headingPrefix = "heading:"
+
+            /// The row as a remembered scroll position keeps it: a commit
+            /// by its hash, a heading by that of the commit after it.
+            var name: String {
+                switch self {
+                case .heading(let before): Self.headingPrefix + before.hex
+                case .commit(let id): id.hex
+                }
+            }
+
+            init?(name: String) {
+                if name.hasPrefix(Self.headingPrefix) {
+                    guard let before = OID(hex: String(name.dropFirst(Self.headingPrefix.count))) else { return nil }
+                    self = .heading(before)
+                } else {
+                    guard let id = OID(hex: name) else { return nil }
+                    self = .commit(id)
+                }
+            }
         }
 
         var id: ID {
@@ -83,6 +104,10 @@ final class HistoryModel {
     let requests = CommitActionRequests()
     /// The commit the list scrolls to next.
     private(set) var scrollTarget: OID?
+    /// Whether that scroll gives way to a list that has just reopened
+    /// where it was left: the commit a window opens with is selected
+    /// wherever it is, on screen or not, as it was when the window closed.
+    @ObservationIgnored private(set) var scrollYieldsToRememberedPlace = false
 
     private(set) var items: [Item] = []
     private(set) var scope: HistoryScope = .allReferences
@@ -248,17 +273,21 @@ final class HistoryModel {
     }
 
     /// Reads the next page, when the list has scrolled to its end.
-    func loadMore() async {
+    ///
+    /// - Parameter most: The most commits to read, for a reader that knows
+    ///   how many it needs; otherwise a page.
+    func loadMore(atMost most: Int? = nil) async {
         guard let cursor, !isComplete, !isLoadingMore else { return }
         isLoadingMore = true
         defer { isLoadingMore = false }
         let generation = generation
+        let size = most.map { min(max($0, 1), pageSize) } ?? pageSize
         // A page may be all commits of folded merges: read on until rows arrive.
         let count = items.count
         while items.count == count, !isComplete {
-            guard let page = try? await repository.nextCommits(from: cursor, limit: pageSize),
+            guard let page = try? await repository.nextCommits(from: cursor, limit: size),
                   generation == self.generation else { return }
-            append(page, of: pageSize)
+            append(page, of: size)
         }
     }
 
@@ -296,7 +325,7 @@ final class HistoryModel {
     /// Selects a commit and scrolls to it, reading on until it is reached.
     /// Returns `false` when the history does not hold it.
     @discardableResult
-    func reveal(_ id: OID, readingAtMost limit: Int = 50_000) async -> Bool {
+    func reveal(_ id: OID, readingAtMost limit: Int = 50_000, yieldingToRememberedScroll yields: Bool = false) async -> Bool {
         await search.cancelAndClear()
         // Without the branch filters, which may have hidden it.
         await apply(layout)
@@ -314,6 +343,7 @@ final class HistoryModel {
         }
         guard contains(id), !Task.isCancelled else { return false }
         selection = id
+        scrollYieldsToRememberedPlace = yields
         scrollTarget = id
         return true
     }
@@ -321,18 +351,61 @@ final class HistoryModel {
     /// Selects a commit and scrolls to it: where the list shows it already,
     /// leaving the search and branch filters as they are; otherwise as
     /// `reveal(_:)` does.
+    ///
+    /// - Parameter yields: Whether the scroll gives way to a list that has
+    ///   reopened where it was left, as for the commit a window opens with.
     @discardableResult
-    func select(_ id: OID) async -> Bool {
+    func select(_ id: OID, yieldingToRememberedScroll yields: Bool = false) async -> Bool {
         if !search.isActive, contains(id) {
             selection = id
+            scrollYieldsToRememberedPlace = yields
             scrollTarget = id
             return true
         }
-        return await reveal(id)
+        return await reveal(id, yieldingToRememberedScroll: yields)
     }
 
     func didScroll() {
         scrollTarget = nil
+        scrollYieldsToRememberedPlace = false
+    }
+
+    /// The furthest row a list is taken back to when it opens. A list
+    /// scrolled to a row lays out every row it holds, on the Mac the
+    /// better part of a millisecond each: one left further down than this
+    /// opens at its top instead of keeping the window waiting.
+    static let deepestRowReopened = 200
+    /// How many rows may have arrived above that row since, at most, for
+    /// the list still to go back to it.
+    static let mostRowsArrivedAbove = 200
+
+    /// Reads on until the list holds the row a remembered scroll position
+    /// goes back to, and a window's worth below it, and no more than that.
+    /// Returns `false` when the list is not to go back there: the row has
+    /// no name, is further down than a list is taken back to, or is no
+    /// longer in this history.
+    func readOn(for mark: ScrollMark) async -> Bool {
+        guard let anchor = mark.anchor.flatMap({ Item.ID(name: $0.name) }), let rows = mark.rows,
+              rows <= Self.deepestRowReopened else { return false }
+        while !Task.isCancelled {
+            let wanted: Int
+            if let index = items.firstIndex(where: { $0.id == anchor }) {
+                wanted = index + 1 + Self.firstPageSize
+                if items.count >= wanted || isComplete { return true }
+            } else if items.count < rows + Self.firstPageSize {
+                // Where it was, and a window's worth below it.
+                wanted = rows + Self.firstPageSize
+                if isComplete { return false }
+            } else {
+                // Further down, then, by what has arrived above it since.
+                wanted = rows + Self.mostRowsArrivedAbove
+                if items.count >= wanted || isComplete { return false }
+            }
+            let count = items.count
+            await loadMore(atMost: wanted - count)
+            if items.count == count { break }
+        }
+        return false
     }
 
     /// The commits among `ids`, in the order the list shows them: newest

@@ -228,7 +228,8 @@ final class BackgroundFetcher {
         at url: URL, id: UUID, name: String, chosenRemote: String?
     ) async throws -> QuietFetchResult {
         let repository = try Repository(at: url)
-        let before = try await repository.snapshot()
+        // Branches and remotes only: no submodule's working tree is looked through.
+        let before = try await repository.snapshot(scanningSubmodules: false)
         let head = before.branches.first { $0.isHead }
         let remotes = before.remotes.map(\.name)
         let remote: String?
@@ -243,7 +244,7 @@ final class BackgroundFetcher {
         guard let remote else { throw RemoteError.noRemotes }
         let upstreamBefore = Self.upstreamTarget(in: before)
         try await repository.fetch(remote: remote, prune: true, tags: .automatic, credentials: CredentialStore.shared)
-        let after = try await repository.snapshot()
+        let after = try await repository.snapshot(scanningSubmodules: false)
         let hasChanges = try await !repository.status().isEmpty
         let headAfter = after.branches.first { $0.isHead }
         return QuietFetchResult(

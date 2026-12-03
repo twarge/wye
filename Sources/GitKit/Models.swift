@@ -1,7 +1,7 @@
 import Foundation
 
 /// Who made a change, and when.
-public struct Signature: Hashable, Sendable {
+public struct Signature: Hashable, Sendable, Codable {
     public var name: String
     public var email: String
     public var date: Date
@@ -16,7 +16,7 @@ public struct Signature: Hashable, Sendable {
     }
 }
 
-public struct Commit: Identifiable, Hashable, Sendable {
+public struct Commit: Identifiable, Hashable, Sendable, Codable {
     public let id: OID
     public let parentIDs: [OID]
     public let treeID: OID
@@ -223,7 +223,7 @@ public enum SubmoduleState: Hashable, Sendable {
 
 /// What changed in a submodule's working tree, as the superproject's status
 /// reports it.
-public struct SubmoduleChanges: OptionSet, Hashable, Sendable {
+public struct SubmoduleChanges: OptionSet, Hashable, Sendable, Codable {
     public let rawValue: Int
 
     public init(rawValue: Int) {

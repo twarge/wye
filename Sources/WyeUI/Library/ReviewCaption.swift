@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import GitKit
 import Observation
@@ -108,14 +109,33 @@ enum ReviewCaption {
     }
 }
 
+/// The captions as kept between launches: each with a digest of the changes
+/// it was written from, which says whether it still describes them.
+struct SavedCaptions: Codable, Sendable {
+    static let currentVersion = 1
+
+    struct Caption: Codable, Hashable, Sendable {
+        var digest: String
+        /// `nil` when the model could not say.
+        var text: String?
+    }
+
+    var version = SavedCaptions.currentVersion
+    /// By repository.
+    var captions: [UUID: Caption]
+
+    static let standard = CachedFile<SavedCaptions>(url: .cachesDirectory.appending(path: "Wye/Captions.json"))
+}
+
 /// Captions for the Review's repositories, written by the system's on-device
-/// model: nothing leaves the device. Each is kept, for as long as the app
-/// runs, until its repository's changes change. Written one at a time, off
-/// the main thread, and only for repositories the Review shows.
+/// model: nothing leaves the device. Each is kept until its repository's
+/// changes change, between launches too: the model takes seconds for each,
+/// and a repository's work is mostly as it was left. Written one at a time,
+/// off the main thread, and only for repositories the Review shows.
 @MainActor
 @Observable
 final class ReviewCaptions {
-    static let shared = ReviewCaptions()
+    static let shared = ReviewCaptions(store: SavedCaptions.standard)
 
     /// What a caption was written from: when this differs, the changes did.
     struct Key: Hashable, Sendable {
@@ -127,6 +147,27 @@ final class ReviewCaptions {
             entries = review.entries
             commits = review.commits.map(\.id)
             lastModified = review.lastModified
+        }
+
+        /// The same for the same changes in any run, where a hash value
+        /// is not: what a caption kept between launches is matched by.
+        var digest: String {
+            var hash = SHA256()
+            func add(_ text: String) {
+                hash.update(data: Data(text.utf8))
+                hash.update(data: Data([0]))
+            }
+            for entry in entries {
+                add(entry.path)
+                add(entry.originalPath ?? "")
+                add(entry.staged?.rawValue ?? "")
+                add(entry.unstaged?.rawValue ?? "")
+                add(entry.submodule.map { String($0.rawValue) } ?? "")
+            }
+            add("commits")
+            for commit in commits { add(commit.hex) }
+            add(lastModified.map { String($0.timeIntervalSinceReferenceDate) } ?? "")
+            return hash.finalize().map { String(format: "%02x", $0) }.joined()
         }
     }
 
@@ -143,14 +184,32 @@ final class ReviewCaptions {
         var token: UUID
     }
 
-    private var written: [UUID: Written] = [:]
+    private var written: [UUID: Written] = [:] {
+        didSet { scheduleSave() }
+    }
+    /// The captions kept from an earlier run, each until its repository's
+    /// changes are known in this one: see `describe(_:in:)`.
+    private var remembered: [UUID: SavedCaptions.Caption] = [:]
     @ObservationIgnored private var jobs: [UUID: Job] = [:]
     /// The last caption asked for; each waits for the one before it.
     @ObservationIgnored private var tail: Task<Void, Never>?
+    private let store: CachedFile<SavedCaptions>?
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
 
-    /// The caption to show: the last one written, even while a newer one is.
+    /// - Parameter store: Where the captions are kept between launches,
+    ///   and read from now; `nil` keeps them for this run only.
+    init(store: CachedFile<SavedCaptions>? = nil) {
+        self.store = store
+        if let saved = store?.load(), saved.version == SavedCaptions.currentVersion {
+            remembered = saved.captions
+        }
+    }
+
+    /// The caption to show: the last one written, even while a newer one
+    /// is; before this run has looked, the one kept from an earlier run.
     func caption(for id: UUID) -> String? {
-        written[id]?.text
+        if let written = written[id] { return written.text }
+        return remembered[id]?.text
     }
 
     /// Whether the on-device model can write captions now.
@@ -166,7 +225,18 @@ final class ReviewCaptions {
     /// for it goes away; one being written is finished and kept.
     func describe(_ review: RepositoryReview, in library: RepositoryLibrary) async {
         let key = Key(review)
-        guard Self.isAvailable, written[review.id]?.key != key else { return }
+        guard written[review.id]?.key != key else { return }
+        // One kept from an earlier run stands if it was written from these
+        // very changes, and is dropped if not, whether or not the model
+        // can write another now.
+        if let kept = remembered.removeValue(forKey: review.id) {
+            if kept.digest == key.digest {
+                written[review.id] = Written(key: key, text: kept.text)
+                return
+            }
+            scheduleSave()
+        }
+        guard Self.isAvailable else { return }
         // A repository listed only for what waits elsewhere has no work to
         // describe, and keeps no caption of work since committed and pushed.
         guard !review.entries.isEmpty || !review.commits.isEmpty else {
@@ -203,9 +273,31 @@ final class ReviewCaptions {
     /// Forgets repositories no longer listed.
     func retain(_ ids: Set<UUID>) {
         for id in written.keys where !ids.contains(id) { written[id] = nil }
+        for id in remembered.keys where !ids.contains(id) {
+            remembered[id] = nil
+            scheduleSave()
+        }
         for (id, job) in jobs where !ids.contains(id) {
             job.task.cancel()
             jobs[id] = nil
+        }
+    }
+
+    /// Keeps the captions for the next launch: once, a moment after the
+    /// last of a run of changes. Those this run has not looked at yet are
+    /// kept as they came.
+    private func scheduleSave() {
+        guard let store else { return }
+        pendingSave?.cancel()
+        pendingSave = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            var captions = self.remembered
+            for (id, written) in self.written {
+                captions[id] = SavedCaptions.Caption(digest: written.key.digest, text: written.text)
+            }
+            let saved = SavedCaptions(captions: captions)
+            await Task.detached(priority: .utility) { store.save(saved) }.value
         }
     }
 

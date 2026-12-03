@@ -14,6 +14,15 @@ struct HistoryView: View {
     /// to it, and the spinner at its end, on screen until the rows above it
     /// have their heights, reads pages nobody scrolled to.
     @State private var isBuilt = Platform.listRowsBuiltFirst == nil
+    /// Whether the list has been scrolled to a commit since it was made:
+    /// it then stays there, and is not scrolled back to where it was left.
+    @State private var arrival = Arrival()
+    /// The most rows the list holds while it goes back to where it was
+    /// left: those down to the commit that was at its top, and a window's
+    /// worth below. A list scrolled to a row lays out every row it holds,
+    /// and the history may hold thousands by then; the rest follow once it
+    /// is there, and are only measured.
+    @State private var rowsWhileGoingBack: Int?
     @FocusState private var isSearchFocused: Bool
     @Environment(\.openCommitWindow) private var openCommitWindow
     /// Compact, rows are on two lines and have no columns to name.
@@ -110,11 +119,41 @@ struct HistoryView: View {
             .onChange(of: ScrollRequest(target: history.scrollTarget, isBuilt: isBuilt)) {
                 // Once the list holds every row: the commit may be past the first.
                 guard isBuilt, let target = history.scrollTarget else { return }
-                withMotion {
-                    proxy.scrollTo(HistoryModel.Item.ID.commit(target), anchor: .center)
+                // The commit a window opens with stays where the list was
+                // left, when it was left anywhere but at its top.
+                if !(history.scrollYieldsToRememberedPlace && arrival.reopensWhereLeft(in: model.viewMemory)) {
+                    arrival.hasScrolledToCommit = true
+                    withMotion {
+                        proxy.scrollTo(HistoryModel.Item.ID.commit(target), anchor: .center)
+                    }
                 }
                 history.didScroll()
             }
+            // The list reopens where it was left, whenever the sidebar
+            // comes back to it and when its window opens again: on the
+            // commit that was at its top.
+            .remembersScroll(
+                from: {
+                    if arrival.reopensWhereLeft(in: model.viewMemory) {
+                        // No more than it was built with, until it is
+                        // known how many it takes.
+                        rowsWhileGoingBack = Platform.listRowsBuiltFirst ?? HistoryModel.firstPageSize
+                    }
+                    return model.viewMemory.mark(for: .history)
+                },
+                isReady: isBuilt, isRecording: !search.isActive,
+                rows: history.items.count, anchors: anchors(proxy),
+                prepare: { mark in
+                    guard await model.history.readOn(for: mark), let name = mark.anchor?.name,
+                          let id = HistoryModel.Item.ID(name: name),
+                          let index = model.history.items.firstIndex(where: { $0.id == id }) else { return false }
+                    rowsWhileGoingBack = index + 1 + HistoryModel.firstPageSize
+                    return true
+                },
+                isSuperseded: { arrival.hasScrolledToCommit || model.history.search.isActive },
+                arrived: { rowsWhileGoingBack = nil },
+                save: { model.viewMemory.note($0, for: .history) }
+            )
         }
         .onScrollGeometryChange(for: Bool.self) { geometry in
             // Laid out: the rows it was built with reach past the window.
@@ -219,6 +258,25 @@ struct HistoryView: View {
         .historyFilterSheets(search)
     }
 
+    /// How the list came to be scrolled where it is, since it was made.
+    @MainActor
+    private final class Arrival {
+        private var reopens: Bool?
+        var hasScrolledToCommit = false
+
+        /// Whether the list is to reopen where it was left, away from its
+        /// top. Asked of the window's memory once, by whoever asks first:
+        /// the commit a window opens with is selected before the list is
+        /// ready to be scrolled back, and what the list notes of itself
+        /// after that is not where it was left.
+        func reopensWhereLeft(in memory: ViewMemory) -> Bool {
+            if let reopens { return reopens }
+            let answer = memory.mark(for: .history).map { !$0.isAtTop } ?? false
+            reopens = answer
+            return answer
+        }
+    }
+
     /// The history's rows: its headings and commits, and a spinner while
     /// more are read.
     @ViewBuilder
@@ -246,7 +304,7 @@ struct HistoryView: View {
         .listRowInsets(Self.rowInsets)
         .listRowSeparator(.hidden)
 
-        if isBuilt, !history.isComplete, !history.items.isEmpty {
+        if showsSpinner {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .listRowSeparator(.hidden)
@@ -258,11 +316,51 @@ struct HistoryView: View {
         }
     }
 
-    /// The rows the list holds: all that are read, once it is built.
-    private func rows(of history: HistoryModel) -> [HistoryModel.Item] {
-        guard !isBuilt, let limit = Platform.listRowsBuiltFirst, history.items.count > limit else {
-            return history.items
+    /// Whether a spinner follows the rows, which reads more as it comes
+    /// on screen.
+    private var showsSpinner: Bool {
+        // Not while the list goes back to where it was left: what it reads
+        // then is read for that.
+        isBuilt && rowsWhileGoingBack == nil && !model.history.isComplete && !model.history.items.isEmpty
+    }
+
+    /// How the list names its rows for a remembered scroll position: each
+    /// by its commit. The platform's list counts its rows from its own
+    /// first, which may be a tip or the columns' header, and a spinner may
+    /// follow the history's.
+    private func anchors(_ proxy: ScrollViewProxy) -> ScrollAnchors {
+        func rowsAndLead(in count: Int) -> (rows: [HistoryModel.Item], lead: Int)? {
+            let rows = rows(of: model.history)
+            let lead = count - rows.count - (showsSpinner ? 1 : 0)
+            return lead >= 0 ? (rows, lead) : nil
         }
+        return ScrollAnchors(
+            name: { index, count in
+                guard let (rows, lead) = rowsAndLead(in: count), rows.indices.contains(index - lead) else { return nil }
+                return (rows[index - lead].id.name, index - lead + 1)
+            },
+            index: { name, count in
+                guard let id = HistoryModel.Item.ID(name: name), let (rows, lead) = rowsAndLead(in: count),
+                      let index = rows.firstIndex(where: { $0.id == id }) else { return nil }
+                return index + lead
+            },
+            reveal: { name in
+                guard let id = HistoryModel.Item.ID(name: name),
+                      rows(of: model.history).contains(where: { $0.id == id }) else { return false }
+                proxy.scrollTo(id, anchor: .top)
+                return true
+            }
+        )
+    }
+
+    /// The rows the list holds: all that are read, once it is built and
+    /// is where it opens.
+    private func rows(of history: HistoryModel) -> [HistoryModel.Item] {
+        var limit = rowsWhileGoingBack
+        if !isBuilt, let first = Platform.listRowsBuiltFirst {
+            limit = min(first, limit ?? first)
+        }
+        guard let limit, history.items.count > limit else { return history.items }
         return Array(history.items.prefix(limit))
     }
 

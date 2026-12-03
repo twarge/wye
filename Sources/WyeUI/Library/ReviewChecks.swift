@@ -79,7 +79,7 @@ struct BranchTip: Hashable, Sendable {
 }
 
 /// An active branch whose newest pushed commit failed its checks.
-struct FailedCheck: Identifiable, Hashable, Sendable {
+struct FailedCheck: Identifiable, Hashable, Sendable, Codable {
     /// The branch as people write it: `main`.
     var branch: String
     /// Its upstream's name: `origin/main`.
@@ -153,11 +153,23 @@ final class ReviewChecks {
     ///
     /// - Parameter asksAgain: Whether to ask whatever was heard lately.
     func failedChecks(for remotes: [Remote], tips: [BranchTip], asksAgain: Bool = false) async -> [FailedCheck] {
+        await heardFailedChecks(for: remotes, tips: tips, asksAgain: asksAgain) ?? []
+    }
+
+    /// The same, but `nil` where there are services to ask and none of
+    /// them has answered about any of these tips in this run: what the
+    /// list kept of them from an earlier run then stands, as an answer
+    /// kept here would.
+    func heardFailedChecks(for remotes: [Remote], tips: [BranchTip], asksAgain: Bool = false) async -> [FailedCheck]? {
         guard !tips.isEmpty else { return [] }
         let sources = await sources(for: remotes)
         for source in sources {
             await refresh(source, tips: tips, asksAgain: asksAgain)
         }
+        let isHeard = sources.isEmpty || sources.contains { source in
+            tips.contains { kept[source.key]?[$0.commit] != nil }
+        }
+        guard isHeard else { return nil }
         return tips.compactMap { tip in
             // Failed on any of them: a commit can be on a fork and on the repository it came from.
             guard let source = sources.first(where: { kept[$0.key]?[tip.commit]?.status == .failure }) else { return nil }

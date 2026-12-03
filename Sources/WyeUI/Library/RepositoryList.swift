@@ -26,10 +26,12 @@ struct RepositoryList: View {
     private var accountChanges: AccountChangeCounter { .shared }
 
     /// - Parameter model: What reads the repositories and asks their
-    ///   services; a test gives one whose services are recorded answers.
+    ///   services: the app's one, so that a list made anew shows at once
+    ///   what the last one knew. A test gives one whose services are
+    ///   recorded answers.
     init(
         query: String, order: RepositoryListOrder, open: @escaping (RepositoryBookmark) -> Void,
-        nameGroup: @escaping (GroupNaming) -> Void, model: ReviewModel = ReviewModel(board: .shared)
+        nameGroup: @escaping (GroupNaming) -> Void, model: ReviewModel = .shared
     ) {
         self.query = query
         self.order = order
@@ -93,6 +95,9 @@ struct RepositoryList: View {
             }
         }
         .dropDestination(for: URL.self) { urls, _ in drop(urls, into: nil) }
+        // Where it was left, in this window; not while a search lists
+        // only what it found.
+        .modifier(RepositoryListScroll(isRecording: query.isEmpty))
         .overlay {
             if !query.isEmpty, sections.allSatisfy(\.bookmarks.isEmpty), folders.isEmpty {
                 ContentUnavailableView.search(text: query)
@@ -115,6 +120,7 @@ struct RepositoryList: View {
         }
         .onChange(of: library.listedBookmarks.map(\.id), initial: true) { _, ids in
             captions.retain(Set(ids))
+            expansion.retain(Set(ids))
         }
     }
 
@@ -128,12 +134,14 @@ struct RepositoryList: View {
     }
 
     /// What the list totals at its top: what wants looking at, or, once
-    /// every repository has been read, that nothing does. Nothing while
-    /// that is not known yet, or with no repository to say it of.
+    /// every repository has been read, now or in an earlier run, that
+    /// nothing does. Nothing while that is not known yet, or with no
+    /// repository to say it of.
     private var totals: ReviewTotals? {
         let totals = ReviewTotals(Array(model.reviews.values))
         if totals.repositories > 0 { return totals }
-        return model.hasLoaded && !library.listedBookmarks.isEmpty ? totals : nil
+        let listed = library.listedBookmarks
+        return !listed.isEmpty && model.knows(listed.map(\.id)) ? totals : nil
     }
 
     private struct ListSection: Identifiable {
@@ -332,6 +340,31 @@ struct RepositoryList: View {
             actions.isCloning = true
         }
         return !moved.isEmpty || !folders.isEmpty || address != nil
+    }
+}
+
+/// Has the list of repositories open scrolled to where it was left. Each
+/// window keeps its own place, which the system gives back with the window
+/// after Quit; a window opened with none, and no other open, takes the
+/// place the list was last left at in any window, as it takes the
+/// repository last seen.
+private struct RepositoryListScroll: ViewModifier {
+    var isRecording: Bool
+
+    @SceneStorage("repositoryList.scroll") private var stored: Double?
+
+    static let lastKey = "repositoryList.lastScroll"
+
+    func body(content: Content) -> some View {
+        content.remembersScroll(from: {
+            if let stored { return ScrollMark(y: stored) }
+            guard WindowRestoration.openWindows <= 1,
+                  let last = UserDefaults.standard.object(forKey: Self.lastKey) as? Double else { return nil }
+            return ScrollMark(y: last)
+        }, isRecording: isRecording) { mark in
+            stored = mark.y
+            UserDefaults.standard.set(mark.y, forKey: Self.lastKey)
+        }
     }
 }
 

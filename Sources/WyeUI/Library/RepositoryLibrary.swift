@@ -143,6 +143,7 @@ final class RepositoryLibrary {
             gone.insert(child.id)
         }
         bookmarks.removeAll { gone.contains($0.id) }
+        gone.forEach { WindowRestoration.forget($0) }
         sortAndSave()
     }
 

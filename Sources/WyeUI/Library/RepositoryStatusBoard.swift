@@ -60,8 +60,10 @@ extension RepositoryStatusSummary {
     /// Reads a repository's status: its branch, how far it is from its
     /// upstream, and whether anything is uncommitted.
     static func read(from repository: Repository, id: UUID, name: String) async throws -> RepositoryStatusSummary {
-        let snapshot = try await repository.snapshot()
-        let entries = try await repository.status()
+        // The status looks through the submodules; the snapshot need not.
+        let (snapshot, entries) = try await repository.read { repository in
+            (try repository.snapshot(scanningSubmodules: false), try repository.status())
+        }
         let summary = RepositoryStatusSummary(snapshot: snapshot, hasUncommittedChanges: !entries.isEmpty, id: id, name: name)
         await FinderStatusPublisher.publish(
             id: id, name: name, root: repository.url, branch: summary.branch, entries: entries
