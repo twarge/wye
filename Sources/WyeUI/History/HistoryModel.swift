@@ -357,7 +357,7 @@ final class HistoryModel {
         }
     }
 
-    private func contains(_ id: OID) -> Bool {
+    func contains(_ id: OID) -> Bool {
         items.contains { $0.id == .commit(id) }
     }
 

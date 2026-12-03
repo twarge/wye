@@ -44,6 +44,7 @@ import Testing
             }
             await model.revealSelectedReference()
             await model.restoreSelectedCommit()
+            await model.selectHeadOnOpening()
         }
 
         func remove() {
@@ -74,6 +75,20 @@ import Testing
         #expect(model.selection == .branch(scratch.topic))
         #expect(model.history.selection == scratch.second)
         #expect(model.commitToRestore == nil)
+    }
+
+    @Test func aNewWindowSelectsTheCheckedOutBranch() async throws {
+        let scratch = try await Scratch()
+        defer { scratch.remove() }
+        let model = scratch.model
+        await scratch.open()
+        #expect(model.selection == .history)
+        #expect(model.history.selection == scratch.second)
+
+        // Once: a selection the user cleared stays cleared.
+        model.history.selection = nil
+        await scratch.open()
+        #expect(model.history.selection == nil)
     }
 
     @Test func aBranchSelectsItsCommitWhenNoneWasSaved() async throws {

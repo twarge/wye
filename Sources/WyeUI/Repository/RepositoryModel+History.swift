@@ -86,6 +86,20 @@ extension RepositoryModel {
         _ = await history.select(commit)
     }
 
+    /// Selects the commit the checked-out branch points at the first time
+    /// the full history is on screen with nothing selected in it: a window
+    /// opens on what is checked out. A reopened window's own commit, and a
+    /// branch's or tag's, come first.
+    func selectHeadOnOpening() async {
+        guard selectsHeadOnOpening, selection == .history, let snapshot else { return }
+        selectsHeadOnOpening = false
+        guard history.selection == nil, history.multipleSelection.isEmpty,
+              let target = snapshot.head.target else { return }
+        // Only where the list shows it: not out of a search or past a filter.
+        guard history.contains(target) else { return }
+        await history.select(target)
+    }
+
     /// Goes to the full history in place of a restored branch, tag, remote
     /// branch, stash, submodule, worktree or pull request list that is
     /// gone, once the first snapshot says.

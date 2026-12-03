@@ -45,7 +45,9 @@ struct RepositoryView: View {
                 // Until the window closes or shows another repository.
                 await model.watchForChanges()
             }
-            .task(id: HistoryKey(selection: model.selection, referenceCommit: model.commitToReveal)) {
+            .task(id: HistoryKey(
+                selection: model.selection, referenceCommit: model.commitToReveal, isRead: model.snapshot != nil
+            )) {
                 // One after the other, so the reveal reads the history shown.
                 if let scope = model.selection?.historyScope {
                     await model.history.show(scope)
@@ -53,6 +55,11 @@ struct RepositoryView: View {
                 await model.revealSelectedReference()
                 // A reopened window's commit, once its history is shown.
                 await model.restoreSelectedCommit()
+                // Otherwise the checked-out branch's, where the detail sits
+                // beside the list: on an iPhone it would cover the list.
+                if sizeClass != .compact {
+                    await model.selectHeadOnOpening()
+                }
             }
     }
 
@@ -149,10 +156,12 @@ struct RepositoryView: View {
 
     /// What the history on screen depends on: the sidebar's selection and,
     /// for a branch, tag or stash, the commit it points at, which one selected
-    /// inside an operation gets only once the refresh after it lists it.
+    /// inside an operation gets only once the refresh after it lists it; and
+    /// whether the repository has been read, which says what is checked out.
     private struct HistoryKey: Hashable {
         var selection: SidebarItem?
         var referenceCommit: OID?
+        var isRead = false
     }
 
     /// The strip of notices, over the whole window where the columns sit

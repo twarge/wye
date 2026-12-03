@@ -129,6 +129,9 @@ final class RepositoryModel: Identifiable {
     /// What a reopened window's sidebar selected, until the first snapshot
     /// says whether it is still there. See `restore(_:)`.
     @ObservationIgnored var restoredSelection: SidebarItem?
+    /// Whether the full history has yet to select the checked-out branch's
+    /// commit, as it does once. See `selectHeadOnOpening()`.
+    @ObservationIgnored var selectsHeadOnOpening = true
     var workingCopy = WorkingCopyState()
     /// What went wrong and what operations left behind, for the strip at
     /// the top of the window. Nothing here stops the user working.
