@@ -115,8 +115,12 @@ struct SignInSheet: View {
             SecureField(kind == .bitbucket ? "API Token" : "Personal Access Token", text: $token)
                 .textContentType(.password)
             if let host = parsedHost, let page = HostingEndpoints.newTokenPage(kind: kind, host: host.host, scheme: host.scheme) {
-                Button("Make a Token on \(kind == .bitbucket ? "Atlassian" : host.host)…", systemImage: "safari") {
-                    openURL(page)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Button("Make a Token on \(kind == .bitbucket ? "Atlassian" : host.host)…", systemImage: "safari") {
+                        openURL(page)
+                    }
+                    Text("and paste the token above.")
+                        .foregroundStyle(.secondary)
                 }
             }
         } header: {
