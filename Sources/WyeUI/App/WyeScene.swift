@@ -143,6 +143,7 @@ struct RootView: View {
         .windowActions(actions, model: model)
         .handlesWyeLinks(actions)
         .settingsOpener()
+        .asksForSetup()
         .onAppear {
             actions.open = { open($0) }
             actions.close = { close() }

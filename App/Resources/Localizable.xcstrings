@@ -1741,6 +1741,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Full Name" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Full Path" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -2466,6 +2470,10 @@
       "generatesSymbol" : false
     },
     "None" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Not Now" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3993,6 +4001,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "The folder repositories you clone or create go into, unless you choose another." : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "The folder the Clone and New Repository sheets start with" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -4297,6 +4309,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Welcome to Wye" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "What a plain push sends when no branch is named. With none, Wye pushes the current branch to its upstream." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -4398,6 +4414,10 @@
       "generatesSymbol" : false
     },
     "Wye’s own list, for every repository it opens. git on the command line keeps its own and does not read this one." : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Your commits are made as this name and email. More identities can be added in Settings." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },

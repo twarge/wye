@@ -91,6 +91,17 @@ import Testing
         #expect(again.defaultID == profiles.defaultID)
     }
 
+    @Test func setupIsAskedForUntilThereIsANameAnEmailAndAFolderForClones() {
+        let folder = URL(filePath: "/tmp/clones")
+        let named = AuthorProfile(name: "Work", email: "me@work.example")
+        #expect(Setup.isNeeded(profile: nil, cloneFolder: folder, picksCloneFolder: true))
+        #expect(Setup.isNeeded(profile: AuthorProfile(name: "Work", email: " "), cloneFolder: folder, picksCloneFolder: true))
+        #expect(Setup.isNeeded(profile: named, cloneFolder: nil, picksCloneFolder: true))
+        #expect(!Setup.isNeeded(profile: named, cloneFolder: folder, picksCloneFolder: true))
+        // Where clones go into Wye's own folder there is none to ask for.
+        #expect(!Setup.isNeeded(profile: named, cloneFolder: nil, picksCloneFolder: false))
+    }
+
     @Test func theDefaultIsWrittenToTheGlobalConfiguration() throws {
         var written: [GitIdentity] = []
         let profiles = AuthorProfiles(defaults: defaults(), globalIdentity: { nil }, writeGlobalIdentity: { written.append($0) })
