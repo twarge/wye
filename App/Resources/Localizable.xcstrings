@@ -1,6 +1,14 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    " " : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "%@" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -40,6 +48,10 @@
           }
         }
       }
+    },
+    "%@ (%@ Files)…" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
     },
     "%@ (%@)" : {
       "extractionState" : "manual",
@@ -188,10 +200,6 @@
           }
         }
       }
-    },
-    "%@ (%@ Files)…" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
     },
     "%@…" : {
       "extractionState" : "manual",
@@ -657,6 +665,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Ask Each Time" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Assume %@ Files Unchanged" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -957,6 +969,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Clone Into" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Clone Repository" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -1161,6 +1177,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Copy %@ Paths" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Copy %lld Items into Repository" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -1182,10 +1202,6 @@
       "generatesSymbol" : false
     },
     "Copy Message" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
-    "Copy %@ Paths" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -1326,6 +1342,10 @@
       "generatesSymbol" : false
     },
     "Detached HEAD" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Details" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -1485,11 +1505,11 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Every operation Wye has run this session" : {
+    "Every Repository" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Every Repository" : {
+    "Every operation Wye has run this session" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -1613,7 +1633,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Filter and arrange the history; pull and fetch with options, sync, push elsewhere, force push, tags, remotes and submodules" : {
+    "Filter and arrange the history; pull, fetch and push with options, sync, force push, tags, remotes and submodules" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -1662,6 +1682,10 @@
       "generatesSymbol" : false
     },
     "First Parent Only" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "First Watched Folder" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -1717,11 +1741,11 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Full Paths" : {
+    "Full Path" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Full Path" : {
+    "Full Paths" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -2885,6 +2909,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Push Now" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Push Repository" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -2917,11 +2945,11 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Push to…" : {
+    "Pushes the current branch of a repository in Wye to its upstream branch, publishing it if it has none. Never forces." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Pushes the current branch of a repository in Wye to its upstream branch, publishing it if it has none. Never forces." : {
+    "Push…" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3049,11 +3077,11 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Relative Paths" : {
+    "Relative Path" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Relative Path" : {
+    "Relative Paths" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3337,10 +3365,6 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Show Lost Commits (Reflog)" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
     "SSH" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -3418,6 +3442,10 @@
       "generatesSymbol" : false
     },
     "Service" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Session" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3506,6 +3534,10 @@
       "generatesSymbol" : false
     },
     "Show Latest Only" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Show Lost Commits (Reflog)" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3805,15 +3837,15 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Stop Tracking %@ Files…" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Stop Tracking Folder…" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
     "Stop Tracking the %@ Tracked Files the Rule Matches?" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
-    "Stop Tracking %@ Files…" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3958,6 +3990,10 @@
       "generatesSymbol" : false
     },
     "The file stays as it is, still in conflict." : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "The folder the Clone and New Repository sheets start with" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -4361,6 +4397,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Wye’s own list, for every repository it opens. git on the command line keeps its own and does not read this one." : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "^[%lld commit](inflect: true) to pull" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -4386,6 +4426,10 @@
       "generatesSymbol" : false
     },
     "and more to review on the service" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "and paste the token above." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -4473,10 +4517,6 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Wye’s own list, for every repository it opens. git on the command line keeps its own and does not read this one." : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
     "×%lld" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -4534,5 +4574,5 @@
       "generatesSymbol" : false
     }
   },
-  "version" : "1.0"
+  "version" : "1.1"
 }

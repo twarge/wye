@@ -1,6 +1,10 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Check out ${branch} in ${repository}" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -62,5 +66,5 @@
       "generatesSymbol" : false
     }
   },
-  "version" : "1.0"
+  "version" : "1.1"
 }
