@@ -34,7 +34,7 @@ struct Notice: Identifiable, Hashable, Sendable {
 
         var title: String {
             switch self {
-            case .pull: "Pull"
+            case .pull: "Pull…"
             case .fetch: "Fetch"
             case .showWorkingCopy: "Show Working Copy"
             case .manageRemotes: "Manage Remotes"

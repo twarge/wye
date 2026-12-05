@@ -90,7 +90,7 @@ enum QuickOpenCommand: String, CaseIterable, Hashable {
         case .showStashes: model?.selection = .stashes
         case .showReflog: model?.selection = .reflog
         case .fetch: Task { await model?.fetch() }
-        case .pull: Task { await model?.pull() }
+        case .pull: model?.choosePull()
         case .push: model?.choosePush()
         case .refresh: Task { await model?.refresh() }
         case .newBranch:

@@ -50,9 +50,7 @@ struct WorkingCopyRowMenu: View {
                 model.present(.pickRevision(.pushRevision))
             }
             .disabled(!model.hasRemotes || isTransferring)
-            Button("Pull…", systemImage: "square.and.arrow.down") {
-                model.remotes.sheet = .pullOptions
-            }
+            Button("Pull…", systemImage: "square.and.arrow.down") { model.choosePull() }
             .disabled(isTransferring || model.headBranchName == nil || !model.hasRemotes)
             if !model.hasRemotes {
                 PublishMenuItems(model: model)

@@ -15,8 +15,8 @@ private struct RemoteSheets: ViewModifier {
         @Bindable var remotes = model.remotes
         content.sheet(item: $remotes.sheet) { sheet in
             switch sheet {
-            case .pullOptions:
-                PullOptionsSheet(model: model)
+            case .pull(let remoteBranch):
+                PullSheet(model: model, from: remoteBranch)
             case .fetchOptions:
                 FetchOptionsSheet(model: model)
             case .pushTo(let branch):
@@ -40,73 +40,155 @@ private struct RemoteSheets: ViewModifier {
 
 // MARK: Pull and fetch
 
-/// Pull with a chosen mode, from the upstream or another remote branch,
-/// stashing local changes or not.
-struct PullOptionsSheet: View {
+/// What a pull is about to do, to look over and change before it happens:
+/// which branch of which remote comes into the current branch, by merging
+/// or by rebasing, and whether local changes are set aside around it.
+struct PullSheet: View {
     var model: RepositoryModel
 
-    @State private var mode = RemotePreferences.pullMode
-    /// A remote branch by full name; empty for the upstream.
-    @State private var source = ""
-    @State private var autostash = RemotePreferences.autostash == .always
+    @State private var remote: String
+    /// A remote branch by full name; empty when the remote has none here.
+    @State private var source: String
+    /// How a pull goes here when nothing is chosen. Fast-forward only
+    /// stands when the pull does not rebase, as `pull.ff = only` does.
+    @State private var defaultMode = RemotePreferences.pullMode
+    @State private var rebases = RemotePreferences.pullMode == .rebase
+    @State private var autostash: Bool
+
+    init(model: RepositoryModel, from remoteBranch: String? = nil) {
+        self.model = model
+        let remote = remoteBranch.map { model.remoteParts(of: $0).remote }
+            ?? model.defaultRemoteName ?? model.remoteNames.first ?? ""
+        _remote = State(initialValue: remote)
+        _source = State(initialValue: remoteBranch ?? model.pullSource(on: remote) ?? "")
+        _autostash = State(initialValue: model.autostashPolicy == .always)
+    }
 
     var body: some View {
         BranchingSheetForm(title: "Pull", confirmTitle: "Pull", canConfirm: canPull, confirm: pull) {
             Section {
-                Picker("From", selection: $source) {
-                    Text(upstreamTitle).tag("")
-                    ForEach(remoteBranches) { branch in
-                        Text(branch.name).tag(branch.id)
+                Picker("Remote", selection: $remote) {
+                    ForEach(model.remoteNames, id: \.self) { name in
+                        Text(name).tag(name)
                     }
                 }
+                .onChange(of: remote) { _, remote in
+                    source = model.pullSource(on: remote) ?? ""
+                }
+                Picker("Branch", selection: $source) {
+                    if branches.isEmpty {
+                        Text("None").tag("")
+                    }
+                    ForEach(branches) { branch in
+                        Text(name(of: branch)).tag(branch.id)
+                    }
+                }
+                .disabled(branches.isEmpty)
                 LabeledContent("Into", value: model.headBranchName ?? "Detached HEAD")
-            }
-            Section {
-                Picker("Pull By", selection: $mode) {
-                    ForEach(PullMode.allCases, id: \.self) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                Text(mode.explanation)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            if let pulled = source.isEmpty ? model.currentBranch?.upstream?.name : source {
-                MergePreviewSection(model: model, operation: mode.previewOperation(of: pulled), note: MergePreviewText.pullNote)
-            }
-            Section {
-                Toggle("Stash Local Changes First", isOn: $autostash)
             } footer: {
-                Text("Sets changes to tracked files aside before pulling and puts them back afterwards. "
-                     + "Without it, changes in the way stop the pull.")
+                Text(summary)
+            }
+            Section {
+                Toggle("Rebase Instead of Merge", isOn: $rebases)
+                Toggle("Stash and Reapply Local Changes", isOn: $autostash)
+            }
+            if canPull {
+                MergePreviewSection(model: model, operation: mode.previewOperation(of: source), note: MergePreviewText.pullNote)
             }
         }
         .task {
-            mode = await model.defaultPullMode()
-            autostash = model.autostashPolicy == .always
+            defaultMode = await model.defaultPullMode()
+            rebases = defaultMode == .rebase
         }
     }
 
-    private var remoteBranches: [Branch] {
-        (model.snapshot?.remotes.flatMap(\.branches) ?? []).filter { $0.nameWithoutRemote != "HEAD" }
+    private var branches: [Branch] { model.branches(onRemote: remote) }
+
+    /// A branch as its remote names it: `main` for `origin/main`.
+    private func name(of branch: Branch) -> String {
+        String(branch.name.dropFirst(remote.count + 1))
     }
 
-    private var upstreamTitle: String {
-        model.currentBranch?.upstream.map { "Upstream (\($0.name))" } ?? "Upstream (none)"
+    private var mode: PullMode {
+        PullSheetText.mode(rebases: rebases, default: defaultMode)
+    }
+
+    private var summary: String {
+        PullSheetText.summary(
+            remote: remote, source: source.isEmpty ? nil : RepositoryModel.displayName(ofReference: source),
+            into: model.headBranchName, mode: mode
+        )
     }
 
     private var canPull: Bool {
-        model.headBranchName != nil && (!source.isEmpty || model.currentBranch?.upstream != nil)
+        model.headBranchName != nil && !source.isEmpty
     }
 
     private func pull() {
-        let (mode, source, autostash) = (mode, source, autostash)
+        let (mode, source) = (mode, source)
+        // Switched on, local changes are stashed. Left off, the setting
+        // stands: it may still ask once they turn out to be in the way.
+        // Switched off where the setting is to stash always, they are not.
+        let autostash: Bool? = autostash ? true : model.autostashPolicy == .always ? false : nil
+        let isUpstream = model.currentBranch?.upstream.map { "refs/remotes/\($0.name)" } == source
         Task {
-            if source.isEmpty {
+            if isUpstream {
                 await model.pull(mode: mode, autostash: autostash)
             } else {
                 await model.pull(remoteBranch: source, mode: mode, autostash: autostash)
             }
+        }
+    }
+}
+
+/// The Pull sheet's starting choice and its account of what will happen:
+/// pure, so they can be tested.
+enum PullSheetText {
+    /// How the pull goes: by rebasing when that is chosen, otherwise by
+    /// merging, or only fast-forwarding where that is the setting.
+    static func mode(rebases: Bool, default mode: PullMode) -> PullMode {
+        rebases ? .rebase : mode == .fastForwardOnly ? .fastForwardOnly : .merge
+    }
+
+    /// The branch of `remote`, by full name, that a pull starts on: the
+    /// current branch's upstream when it is there, otherwise the branch of
+    /// the current one's name, otherwise the one the remote has checked
+    /// out, otherwise its first. `upstream` is as it is written
+    /// (`origin/main`), `current` the checked-out branch's short name.
+    static func source(on remote: Remote, upstream: String?, current: String?) -> String? {
+        let head = "refs/remotes/\(remote.name)/HEAD"
+        let branches = remote.branches.filter { $0.id != head }
+        if let upstream, let tracked = branches.first(where: { $0.name == upstream }) {
+            return tracked.id
+        }
+        if let current, let namesake = branches.first(where: { $0.name == "\(remote.name)/\(current)" }) {
+            return namesake.id
+        }
+        if let checkedOut = remote.branches.first(where: { $0.id == head }),
+           let main = branches.first(where: { $0.target == checkedOut.target }) {
+            return main.id
+        }
+        return branches.first?.id
+    }
+
+    /// `source` is the remote branch as it is written (`origin/main`),
+    /// `into` the checked-out branch; either is `nil` when there is none.
+    static func summary(remote: String, source: String?, into: String?, mode: PullMode) -> String {
+        guard let into else { return "HEAD is detached. Check out a branch to pull into it." }
+        guard let source else {
+            return remote.isEmpty
+                ? "This repository has no remote to pull from."
+                : "No branch of “\(remote)” is known here yet. Fetch it first."
+        }
+        let fetches = "Fetches “\(remote)”, then "
+        switch mode {
+        case .merge:
+            return fetches + "merges “\(source)” into “\(into)”."
+        case .rebase:
+            return fetches + "rebases “\(into)” onto “\(source)”."
+        case .fastForwardOnly:
+            return fetches + "moves “\(into)” forward to “\(source)”. Pulls are set to fast-forward only, "
+                + "so it is refused if “\(into)” has commits of its own."
         }
     }
 }
@@ -178,6 +260,8 @@ struct PushSheet: View {
     @State private var branch: String
     @State private var remote = ""
     @State private var remoteBranch = ""
+    /// Whether the branch is made to track where it goes, when it does
+    /// not already.
     @State private var setUpstream = false
     @State private var pushesTags: Bool
     @State private var force = false
@@ -224,7 +308,10 @@ struct PushSheet: View {
                 Text(summary)
             }
             Section {
-                Toggle("Track the Remote Branch", isOn: $setUpstream)
+                // Ticked, and not to be changed, where the branch already
+                // tracks the one it is going to: a push does not undo that.
+                Toggle("Track the Remote Branch", isOn: Binding { isTracked || setUpstream } set: { setUpstream = $0 })
+                    .disabled(isTracked)
                 Toggle("Push All Tags", isOn: $pushesTags)
                 Toggle("Force Push", isOn: $force)
             } footer: {
@@ -257,13 +344,19 @@ struct PushSheet: View {
 
     private var isNewOnRemote: Bool { tracked == nil }
 
-    /// How many commits the push sends, when the destination is the
-    /// branch's own upstream, which is what the count is kept for.
-    private var aheadOfDestination: Int? {
+    /// The branch's upstream, when that is where it is being pushed.
+    private var upstreamAtDestination: Branch.Upstream? {
         guard let upstream = model.snapshot?.branches.first(where: { $0.id == branch })?.upstream,
               upstream.name == "\(remote)/\(trimmedName)" else { return nil }
-        return upstream.ahead
+        return upstream
     }
+
+    /// Whether the branch already tracks the one it is being pushed to.
+    private var isTracked: Bool { upstreamAtDestination != nil }
+
+    /// How many commits the push sends, when the destination is the
+    /// branch's own upstream, which is what the count is kept for.
+    private var aheadOfDestination: Int? { upstreamAtDestination?.ahead }
 
     private var canPush: Bool {
         !branch.isEmpty && !remote.isEmpty && !trimmedName.isEmpty
@@ -271,7 +364,7 @@ struct PushSheet: View {
 
     private func push() {
         let (branch, remote, name, setUpstream, pushesTags, force) =
-            (branch, remote, trimmedName, setUpstream, pushesTags, force)
+            (branch, remote, trimmedName, setUpstream && !isTracked, pushesTags, force)
         Task {
             await model.push(
                 branch: branch, to: remote, as: name, setUpstream: setUpstream, includingTags: pushesTags, force: force

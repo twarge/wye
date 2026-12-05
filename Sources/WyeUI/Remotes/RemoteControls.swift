@@ -178,14 +178,16 @@ private struct RemoteButtons: View {
 
     private var pullButton: some View {
         Button("Pull", systemImage: "square.and.arrow.down") {
-            if Platform.isOptionClick {
-                model.remotes.sheet = .pullOptions
-            } else {
+            // Straight away only where there is an upstream to pull;
+            // without one the sheet is where a branch is chosen.
+            if Platform.isOptionClick, upstream != nil {
                 Task { await model.pull() }
+            } else {
+                model.choosePull()
             }
         }
         .remoteCount(upstream?.behind ?? 0)
-        .disabled(isBusy || upstream == nil)
+        .disabled(isBusy || model.headBranchName == nil || !model.hasRemotes)
         .contextMenu { pullMenu(upstream) }
         .help(pullHelp(upstream))
     }
@@ -212,7 +214,7 @@ private struct RemoteButtons: View {
             Section {
                 Button("Fetch…", systemImage: "arrow.down.circle.dotted") { model.remotes.sheet = .fetchOptions }
                     .disabled(isBusy || !model.hasRemotes)
-                Button("Pull…", systemImage: "square.and.arrow.down") { model.remotes.sheet = .pullOptions }
+                Button("Pull…", systemImage: "square.and.arrow.down") { model.choosePull() }
                     .disabled(isBusy || model.headBranchName == nil || !model.hasRemotes)
                 Button("Sync", systemImage: "arrow.up.arrow.down") { Task { await model.sync() } }
                     .disabled(isBusy || upstream == nil)
@@ -260,7 +262,9 @@ private struct RemoteButtons: View {
 
     @ViewBuilder
     private func pullMenu(_ upstream: Branch.Upstream?) -> some View {
-        Button("Pull…", systemImage: "slider.horizontal.3") { model.remotes.sheet = .pullOptions }
+        Button("Pull…", systemImage: "slider.horizontal.3") { model.choosePull() }
+        Button("Pull Now", systemImage: "square.and.arrow.down") { Task { await model.pull() } }
+            .disabled(upstream == nil)
         ForEach(PullMode.allCases, id: \.self) { mode in
             Button("Pull by \(mode.title)") { Task { await model.pull(mode: mode) } }
                 .disabled(upstream == nil)
@@ -281,11 +285,13 @@ private struct RemoteButtons: View {
     }
 
     private func pullHelp(_ upstream: Branch.Upstream?) -> String {
-        guard let upstream else { return "The current branch has no upstream to pull from" }
+        guard let upstream else {
+            return "Pull a remote branch into the current one, which has no upstream. Shows what will be pulled first."
+        }
         let what = upstream.behind == 0
-            ? "Pull from \(upstream.name)"
-            : "Pull \(upstream.behind) \(upstream.behind == 1 ? "commit" : "commits") from \(upstream.name)"
-        return what + ". Option-click to choose how."
+            ? "Pull from \(upstream.name)."
+            : "Pull \(upstream.behind) \(upstream.behind == 1 ? "commit" : "commits") from \(upstream.name)."
+        return what + " Shows what will be pulled first; Option-click to pull straight away."
     }
 
     private func pushHelp(_ upstream: Branch.Upstream?) -> String {

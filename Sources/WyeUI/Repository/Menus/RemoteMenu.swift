@@ -81,8 +81,8 @@ struct RemoteBranchMenu: View {
             }
             .disabled(model.isBusy)
             .help("Check out a local branch of the same name that tracks it, making one if there is none")
-            Button("Pull into \(current)", systemImage: "square.and.arrow.down") {
-                Task { await model.pull(remoteBranch: id) }
+            Button("Pull into \(current)…", systemImage: "square.and.arrow.down") {
+                model.choosePull(from: id)
             }
             .disabled(isTransferring || model.isBusy || model.headBranchName == nil)
         }

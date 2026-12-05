@@ -66,7 +66,10 @@ final class RemoteOperations {
 /// A sheet a remote action asks for. Menus set `RemoteOperations.sheet`; the
 /// repository window shows it.
 enum RemoteSheet: Identifiable, Hashable {
-    case pullOptions
+    /// Pull into the current branch: what comes from where, and how, to
+    /// look over and change. `from` is a remote branch by full name; `nil`
+    /// is the current branch's upstream.
+    case pull(from: String?)
     case fetchOptions
     /// Push a local branch, by full reference name: what goes where, to
     /// look over and change. `nil` is the current branch.
@@ -185,6 +188,30 @@ extension RepositoryModel {
     private func resolvedMode(_ mode: PullMode?) async -> PullMode {
         if let mode { return mode }
         return await defaultPullMode()
+    }
+
+    /// Pull, as the toolbar and the menus ask for it: the sheet that says
+    /// what will come from where, to look over before it does. `from` is
+    /// a remote branch by full name, to start on in place of the upstream.
+    func choosePull(from remoteBranch: String? = nil) {
+        remotes.sheet = .pull(from: remoteBranch)
+    }
+
+    /// The branches of a remote, as the last fetch left them. Its `HEAD`
+    /// only says which of them the remote has checked out; it is not one
+    /// more.
+    func branches(onRemote remote: String) -> [Branch] {
+        (snapshot?.remotes.first { $0.name == remote }?.branches ?? [])
+            .filter { $0.id != "refs/remotes/\(remote)/HEAD" }
+    }
+
+    /// The branch of `remote`, by full name, that a pull into the current
+    /// branch starts on.
+    func pullSource(on remote: String) -> String? {
+        guard let remote = snapshot?.remotes.first(where: { $0.name == remote }) else { return nil }
+        return PullSheetText.source(
+            on: remote, upstream: currentBranch?.upstream?.name, current: headBranchName
+        )
     }
 
     private func report(_ outcome: PullOutcome, action: String, stoppedBeforePushing: Bool = false) {

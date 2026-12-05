@@ -265,7 +265,7 @@ private struct NoticeCard: View {
     private func perform(_ recovery: Notice.Recovery) {
         switch recovery {
         case .pull:
-            Task { await model?.pull() }
+            model?.choosePull()
         case .fetch:
             Task { await model?.fetch() }
         case .showWorkingCopy:

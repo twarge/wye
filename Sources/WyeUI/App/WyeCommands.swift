@@ -48,7 +48,7 @@ final class ViewRequests {
 /// | ⌘0 | Show HEAD |
 /// | ⌃⌘I | Show Details, Hide Details (macOS, where the detail closes) |
 /// | ⌘R | Refresh |
-/// | ⇧⌘F, ⇧⌘P, ⇧⌘U | Fetch, Pull, Push… |
+/// | ⇧⌘F, ⇧⌘P, ⇧⌘U | Fetch, Pull…, Push… |
 /// | ⌥⇧⌘U | Push Now |
 /// | ⇧⌘B, ⇧⌘M | New Branch…, Merge… |
 /// | ⇧⌘S | Stash Changes… |
@@ -188,11 +188,11 @@ private struct RepositoryMenu: View {
                 .disabled(isTransferring || model?.hasRemotes != true)
             Button("Fetch…") { model?.remotes.sheet = .fetchOptions }
                 .disabled(isTransferring || model?.hasRemotes != true)
-            Button("Pull") { Task { await model?.pull() } }
+            Button("Pull…") { model?.choosePull() }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
-                .disabled(isTransferring || upstream == nil)
-            Button("Pull…") { model?.remotes.sheet = .pullOptions }
                 .disabled(isTransferring || model?.headBranchName == nil || model?.hasRemotes != true)
+            Button("Pull Now") { Task { await model?.pull() } }
+                .disabled(isTransferring || upstream == nil)
             Button("Sync") { Task { await model?.sync() } }
                 .disabled(isTransferring || upstream == nil)
             Button("Push…") { model?.choosePush() }

@@ -33,6 +33,54 @@ import Testing
         ).hasPrefix("Sends “main” to “fork/other”."))
     }
 
+    @Test func thePullSheetSaysWhatWillHappen() {
+        #expect(PullSheetText.summary(remote: "origin", source: "origin/main", into: "main", mode: .merge)
+            == "Fetches “origin”, then merges “origin/main” into “main”.")
+        #expect(PullSheetText.summary(remote: "origin", source: "origin/main", into: "topic", mode: .rebase)
+            == "Fetches “origin”, then rebases “topic” onto “origin/main”.")
+        #expect(PullSheetText.summary(remote: "origin", source: "origin/main", into: "main", mode: .fastForwardOnly)
+            == "Fetches “origin”, then moves “main” forward to “origin/main”. Pulls are set to fast-forward only, "
+            + "so it is refused if “main” has commits of its own.")
+        #expect(PullSheetText.summary(remote: "fork", source: nil, into: "main", mode: .merge)
+            == "No branch of “fork” is known here yet. Fetch it first.")
+        #expect(PullSheetText.summary(remote: "", source: nil, into: "main", mode: .merge)
+            == "This repository has no remote to pull from.")
+        #expect(PullSheetText.summary(remote: "origin", source: "origin/main", into: nil, mode: .merge)
+            == "HEAD is detached. Check out a branch to pull into it.")
+    }
+
+    @Test func thePullSheetRebasesOrGoesAsTheSettingSays() {
+        #expect(PullSheetText.mode(rebases: true, default: .merge) == .rebase)
+        #expect(PullSheetText.mode(rebases: true, default: .fastForwardOnly) == .rebase)
+        #expect(PullSheetText.mode(rebases: false, default: .rebase) == .merge)
+        #expect(PullSheetText.mode(rebases: false, default: .merge) == .merge)
+        #expect(PullSheetText.mode(rebases: false, default: .fastForwardOnly) == .fastForwardOnly)
+    }
+
+    @Test func thePullSheetStartsOnTheBranchThePullWouldTake() {
+        let a = OID(hex: String(repeating: "a", count: 40))!
+        let b = OID(hex: String(repeating: "b", count: 40))!
+        func branch(_ name: String, at target: OID) -> Branch {
+            Branch(id: "refs/remotes/\(name)", name: name, target: target, isRemote: true)
+        }
+        let origin = Remote(name: "origin", url: nil, branches: [
+            branch("origin/HEAD", at: b), branch("origin/alpha", at: a), branch("origin/main", at: b),
+            branch("origin/topic", at: a),
+        ])
+        // The upstream, when it is on the remote.
+        #expect(PullSheetText.source(on: origin, upstream: "origin/main", current: "topic") == "refs/remotes/origin/main")
+        // Otherwise the branch of the same name: the upstream is on another remote, or there is none.
+        #expect(PullSheetText.source(on: origin, upstream: "fork/main", current: "topic") == "refs/remotes/origin/topic")
+        #expect(PullSheetText.source(on: origin, upstream: nil, current: "topic") == "refs/remotes/origin/topic")
+        // Otherwise the one the remote has checked out, and never its HEAD.
+        #expect(PullSheetText.source(on: origin, upstream: nil, current: "mine") == "refs/remotes/origin/main")
+        #expect(PullSheetText.source(on: origin, upstream: nil, current: "HEAD") == "refs/remotes/origin/main")
+        // Otherwise the first, and nothing where nothing was fetched.
+        let fork = Remote(name: "fork", url: nil, branches: [branch("fork/alpha", at: a), branch("fork/beta", at: b)])
+        #expect(PullSheetText.source(on: fork, upstream: nil, current: "mine") == "refs/remotes/fork/alpha")
+        #expect(PullSheetText.source(on: Remote(name: "new", url: nil, branches: []), upstream: nil, current: "main") == nil)
+    }
+
     @Test func aFailureOffersWhatWouldFixIt() {
         #expect(NoticeText.recoveries(for: RemoteError.nonFastForward(branch: "main")) == [.pull])
         #expect(NoticeText.recoveries(for: RemoteError.remoteMoved(branch: "main")) == [.fetch])

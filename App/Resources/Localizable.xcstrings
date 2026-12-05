@@ -2801,6 +2801,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Pull Now" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Pull Repository" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -2817,7 +2821,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Pull into %@" : {
+    "Pull into %@…" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -2982,6 +2986,10 @@
       "generatesSymbol" : false
     },
     "Rebase %@ onto Here…" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Rebase Instead of Merge" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3737,10 +3745,6 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Stash Local Changes First" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
     "Stash Selected Files…" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -3750,6 +3754,10 @@
       "generatesSymbol" : false
     },
     "Stash and %@" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Stash and Reapply Local Changes" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
