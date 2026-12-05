@@ -20,7 +20,7 @@ Tick an item when it lands on main.
       ends the login with the question in the error. The key exchange is a
       post-quantum hybrid with a server that has it, also added to the
       copy: CryptoKit's ML-KEM-768 with X25519 (`mlkem768x25519-sha256`).
-- [x] Clone, into a chosen folder on macOS and into Documents on iOS.
+- [x] Clone, into a chosen folder on macOS (a watched folder or the one set in Settings to start with) and into Documents on iOS.
 - [x] Add, rename and remove remotes; track a remote branch on checkout.
 - [x] Pull by merge, rebase or fast-forward only, with autostash; sync;
       push to any remote and name; fetch options; relative remote URLs.

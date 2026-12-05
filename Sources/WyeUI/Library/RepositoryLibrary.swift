@@ -85,6 +85,8 @@ final class RepositoryLibrary {
     var folders: [WatchedFolder] = []
     /// Each watched folder as resolved and opened for this run.
     var openFolders: [UUID: OpenWatchedFolder] = [:]
+    /// Where clones go, when Settings names a folder; see `defaultCloneFolder`.
+    var cloneLocation: CloneLocation?
 
     private let storage: URL
     let documents: URL
@@ -104,6 +106,7 @@ final class RepositoryLibrary {
             bookmarks = saved.repositories
             groups = saved.groups
             folders = saved.folders
+            cloneLocation = saved.cloneLocation
         }
         discoverDocuments()
         openWatchedFolders()
@@ -118,6 +121,9 @@ final class RepositoryLibrary {
         }
         let url = url.standardizedFileURL
         guard Repository.exists(at: url) else { throw LibraryError.notARepository(url) }
+        // One that has just arrived in a watched folder is listed through
+        // that folder, not a second time by itself.
+        syncWatchedFolders()
         if let existing = bookmarks.first(where: { (try? resolve($0).url.standardizedFileURL) == url }) {
             return existing
         }
@@ -316,7 +322,8 @@ final class RepositoryLibrary {
             try FileManager.default.createDirectory(
                 at: storage.deletingLastPathComponent(), withIntermediateDirectories: true
             )
-            try LibraryFile(repositories: bookmarks, groups: groups, folders: folders).encoded().write(to: storage, options: .atomic)
+            try LibraryFile(repositories: bookmarks, groups: groups, folders: folders, cloneLocation: cloneLocation)
+                .encoded().write(to: storage, options: .atomic)
         } catch {
             // The list is still right for this run; it is only not saved.
         }

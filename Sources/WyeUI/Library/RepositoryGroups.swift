@@ -14,11 +14,17 @@ struct LibraryFile: Codable, Equatable {
     var groups: [RepositoryGroup]
     /// Added later than the rest, so missing from older saved lists.
     var folders: [WatchedFolder]
+    /// Added later still.
+    var cloneLocation: CloneLocation?
 
-    init(repositories: [RepositoryBookmark], groups: [RepositoryGroup], folders: [WatchedFolder] = []) {
+    init(
+        repositories: [RepositoryBookmark], groups: [RepositoryGroup], folders: [WatchedFolder] = [],
+        cloneLocation: CloneLocation? = nil
+    ) {
         self.repositories = repositories
         self.groups = groups
         self.folders = folders
+        self.cloneLocation = cloneLocation
     }
 
     init(from decoder: any Decoder) throws {
@@ -27,6 +33,7 @@ struct LibraryFile: Codable, Equatable {
         repositories = try container.decode([RepositoryBookmark].self, forKey: .repositories)
         groups = try container.decodeIfPresent([RepositoryGroup].self, forKey: .groups) ?? []
         folders = try container.decodeIfPresent([WatchedFolder].self, forKey: .folders) ?? []
+        cloneLocation = try container.decodeIfPresent(CloneLocation.self, forKey: .cloneLocation)
     }
 
     static func decode(_ data: Data) throws -> LibraryFile {

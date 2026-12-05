@@ -72,6 +72,7 @@ extension RepositoryLibrary {
         openFolders.removeValue(forKey: folder.id)?.close()
         folders.removeAll { $0.id == folder.id }
         bookmarks.removeAll { $0.watchedFolder == folder.id }
+        if cloneLocation == .watched(folder.id) { cloneLocation = nil }
         sortAndSave()
     }
 

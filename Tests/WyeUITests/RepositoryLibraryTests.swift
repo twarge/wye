@@ -126,6 +126,41 @@ import Testing
         #expect(relaunched.bookmarks.map(\.name) == ["elsewhere"])
     }
 
+    @Test func clonesGoIntoTheWatchedFolderUnlessSettingsNameAnother() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let other = folder.appending(path: "Other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+
+        let library = RepositoryLibrary(storage: storage, documents: documents)
+        #expect(library.defaultCloneFolder == nil)
+        #expect(library.cloneFolders.isEmpty)
+
+        let watching = try library.watch(watched)
+        #expect(library.defaultCloneFolder?.lastPathComponent == "Repositories")
+
+        // A repository made there is listed through the folder, once.
+        try makeRepository("cloned", in: watched)
+        let cloned = try library.add(watched.appending(path: "cloned"))
+        #expect(cloned.watchedFolder == watching.id)
+        #expect(library.bookmarks.count == 1)
+
+        // A folder picked in Settings comes first, and is offered as well.
+        try library.setCloneFolder(other)
+        #expect(library.defaultCloneFolder?.lastPathComponent == "Other")
+        #expect(library.cloneFolders.map(\.url.lastPathComponent) == ["Repositories", "Other"])
+        let relaunched = RepositoryLibrary(storage: storage, documents: documents)
+        #expect(relaunched.defaultCloneFolder?.lastPathComponent == "Other")
+
+        // Picking the watched folder keeps it as the watched folder, and
+        // the setting goes when the folder is no longer watched.
+        try relaunched.setCloneFolder(watched)
+        #expect(relaunched.cloneLocation == .watched(watching.id))
+        #expect(relaunched.cloneFolders.count == 1)
+        relaunched.stopWatching(watching)
+        #expect(relaunched.cloneLocation == nil)
+        #expect(relaunched.defaultCloneFolder == nil)
+    }
+
     @Test func noticesARepositoryArrivingWithoutBeingAsked() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let library = RepositoryLibrary(storage: storage, documents: documents)

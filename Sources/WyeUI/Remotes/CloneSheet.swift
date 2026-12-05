@@ -16,7 +16,6 @@ struct CloneSheet: View {
     @State private var name = SuggestedText()
     /// The folder the clone goes into, on macOS.
     @State private var parent: URL?
-    @State private var isChoosingFolder = false
     @State private var activity: RemoteOperations.Activity?
     @State private var credentials = CredentialBroker()
     @State private var error: Notice?
@@ -43,13 +42,7 @@ struct CloneSheet: View {
 
                 Section {
                     if Platform.clonesIntoChosenFolder {
-                        LabeledContent("Location") {
-                            HStack {
-                                Text(parent?.lastPathComponent ?? "None")
-                                    .foregroundStyle(parent == nil ? .secondary : .primary)
-                                Button("Choose…") { isChoosingFolder = true }
-                            }
-                        }
+                        CloneLocationRow(parent: $parent) { error = Notice($0) }
                     } else {
                         LabeledContent("Location", value: library.newRepositoryFolderTitle)
                     }
@@ -80,12 +73,6 @@ struct CloneSheet: View {
             }
         }
         .sheetMinimumSize(width: 440)
-        .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case .success(let url): parent = url
-            case .failure(let failure): error = Notice(failure)
-            }
-        }
         .credentialPrompts(credentials)
         .sheet(isPresented: $isBrowsingAccounts) {
             CloneFromAccountSheet { url = $0 }

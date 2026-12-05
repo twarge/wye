@@ -12,7 +12,6 @@ struct NewRepositorySheet: View {
     @State private var name = ""
     /// The folder the repository goes into, on macOS.
     @State private var parent: URL?
-    @State private var isChoosingFolder = false
     @State private var branch = NewRepositoryPreferences.defaultBranch
     @State private var addsReadme = true
     @State private var ignoreTemplate = IgnoreTemplate.none
@@ -28,13 +27,7 @@ struct NewRepositorySheet: View {
                         .autocorrectionDisabled()
                         .noAutocapitalization()
                     if Platform.clonesIntoChosenFolder {
-                        LabeledContent("Location") {
-                            HStack {
-                                Text(parent?.lastPathComponent ?? "None")
-                                    .foregroundStyle(parent == nil ? .secondary : .primary)
-                                Button("Choose…") { isChoosingFolder = true }
-                            }
-                        }
+                        CloneLocationRow(parent: $parent) { error = Notice($0) }
                     } else {
                         LabeledContent("Location", value: library.newRepositoryFolderTitle)
                     }
@@ -74,12 +67,6 @@ struct NewRepositorySheet: View {
             }
         }
         .sheetMinimumSize(width: 440)
-        .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case .success(let url): parent = url
-            case .failure(let failure): error = Notice(failure)
-            }
-        }
         .notice(for: $error)
     }
 

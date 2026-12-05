@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The Repositories section of Settings: the branch a new repository
-/// starts on, when a branch counts as stale and when one is archived
+/// starts on, the folder clones go into on macOS, when a branch counts as stale and when one is archived
 /// without being asked, how many tags the sidebar lists, whether
 /// submodules follow an operation that changes the commits recorded for
 /// them, and the files ignored in every repository.
@@ -23,6 +23,9 @@ struct RepositorySettingsSection: View {
                     .multilineTextAlignment(.trailing)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
+            }
+            if Platform.clonesIntoChosenFolder {
+                CloneLocationSettingsRow()
             }
             Picker("Mark Branches as Stale After", selection: $staleMonths) {
                 ForEach(BranchPreferences.staleChoices, id: \.self) { months in
