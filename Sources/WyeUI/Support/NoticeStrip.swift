@@ -213,21 +213,17 @@ private struct NoticeCard: View {
                     }
                     .accessibilityLabel(notice.kind == .failure ? "Session" : "Details")
                 }
-                if !buttons.isEmpty || notice.detail != nil {
+                if !buttons.isEmpty || hasDetailToggle {
                     HStack(spacing: 8) {
                         ForEach(buttons, id: \.self) { recovery in
                             Button(recovery.title) {
                                 perform(recovery)
                             }
                         }
-                        if let detail = notice.detail {
-                            Button(showsDetail ? "Hide \(detailName)" : "Show \(detailName)") {
+                        if hasDetailToggle {
+                            Button(showsDetail ? "Hide Details" : "Show Details") {
                                 withMotion { showsDetail.toggle() }
                             }
-                            Button("Copy") {
-                                Platform.copyToClipboard("\(notice.title)\n\(notice.message)\n\n\(detail)")
-                            }
-                            .help("Copy the message and the \(detailName.lowercased())")
                         }
                     }
                     .padding(.top, 2)
@@ -246,9 +242,11 @@ private struct NoticeCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// What a failure's detail is: the exchange with the remote.
-    private var detailName: String {
-        notice.kind == .failure ? "Session" : "Details"
+    /// Whether the detail can be folded away. A failure's session is what
+    /// there is to read, so it stays open, and its text can be selected
+    /// and copied where it stands.
+    private var hasDetailToggle: Bool {
+        notice.detail != nil && notice.kind != .failure
     }
 
     /// The recoveries this place can carry out: those that act on a
