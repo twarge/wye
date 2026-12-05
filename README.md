@@ -49,6 +49,8 @@ for RSA keys, the Security framework.
 - **SSH:** `ssh://` and `user@host:path` remotes, logging in with Ed25519,
   ECDSA or RSA keys created in Wye or imported from an OpenSSH key file, kept
   in the Keychain; unknown or changed host keys are shown before connecting.
+  The key exchange is a post-quantum hybrid (ML-KEM-768 with X25519) with
+  servers that have it.
 - **Every repository at once:** the list of repositories says, on each
   one's row, what is not committed or pushed there, what there is to pull,
   on the checked-out branch or another, whether the checks of an active

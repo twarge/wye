@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed for Wye: making an exchange can throw, for the hybrid one. See README.md beside the package.
 
 import Crypto
 import NIOCore
@@ -24,8 +25,10 @@ import Foundation
 
 /// This protocol defines a container used by the key exchange state machine to manage key exchange.
 /// This type erases the specific key exchanger.
+///
+/// The hybrid exchange, `HybridKeyExchange`, is behind it too, its messages being these with more in them.
 protocol EllipticCurveKeyExchangeProtocol: _NIOSSHSendableMetatype {
-    init(ourRole: SSHConnectionRole, previousSessionIdentifier: ByteBuffer?)
+    init(ourRole: SSHConnectionRole, previousSessionIdentifier: ByteBuffer?) throws
 
     func initiateKeyExchangeClientSide(allocator: ByteBufferAllocator) -> SSHMessage.KeyExchangeECDHInitMessage
 

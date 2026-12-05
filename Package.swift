@@ -122,9 +122,16 @@ let package = Package(
             path: "Tests/WyeUITests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
+        // SwiftNIO SSH is here by name for the tests of what was added to
+        // the copy of it, which has no tests of its own.
         .testTarget(
             name: "GitKitTests",
-            dependencies: ["GitKit"],
+            dependencies: [
+                "GitKit",
+                .product(name: "NIOCore", package: "swift-nio"),
+                .product(name: "NIOSSH", package: "swift-nio-ssh"),
+                .product(name: "Crypto", package: "swift-crypto")
+            ],
             path: "Tests/GitKitTests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         )

@@ -17,7 +17,9 @@ Tick an item when it lands on main.
       signatures (`rsa-sha2-256`, `rsa-sha2-512`), and no key under 2048 bits.
       A server's second step after the key (keyboard-interactive), added to
       the same copy, is taken when it asks nothing; one that asks a question
-      ends the login with the question in the error.
+      ends the login with the question in the error. The key exchange is a
+      post-quantum hybrid with a server that has it, also added to the
+      copy: CryptoKit's ML-KEM-768 with X25519 (`mlkem768x25519-sha256`).
 - [x] Clone, into a chosen folder on macOS and into Documents on iOS.
 - [x] Add, rename and remove remotes; track a remote branch on checkout.
 - [x] Pull by merge, rebase or fast-forward only, with autostash; sync;

@@ -7,10 +7,11 @@ import PackageDescription
 
 let package = Package(
     name: "swift-nio-ssh",
+    // The releases CryptoKit has ML-KEM from, for the hybrid key exchange.
     platforms: [
-        .macOS(.v10_15),
-        .iOS(.v13),
-        .visionOS(.v1)
+        .macOS("26.0"),
+        .iOS("26.0"),
+        .visionOS("26.0")
     ],
     products: [
         .library(name: "NIOSSH", targets: ["NIOSSH"])

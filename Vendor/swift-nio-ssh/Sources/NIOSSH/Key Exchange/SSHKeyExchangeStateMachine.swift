@@ -11,7 +11,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
-// Changed for Wye: RSA keys and signatures were added. See README.md beside the package.
+// Changed for Wye: RSA keys and signatures were added, and the hybrid post-quantum key exchange.
+// See README.md beside the package.
 
 import Crypto
 import NIOCore
@@ -546,7 +547,7 @@ struct SSHKeyExchangeStateMachine {
     private func exchangerForAlgorithm(_ algorithm: Substring) throws -> EllipticCurveKeyExchangeProtocol {
         for implementation in Self.supportedKeyExchangeImplementations {
             if implementation.keyExchangeAlgorithmNames.contains(algorithm) {
-                return implementation.init(
+                return try implementation.init(
                     ourRole: self.role,
                     previousSessionIdentifier: self.previousSessionIdentifier
                 )
@@ -597,6 +598,8 @@ struct SSHKeyExchangeStateMachine {
 extension SSHKeyExchangeStateMachine {
     // For now this is a static list.
     static let supportedKeyExchangeImplementations: [EllipticCurveKeyExchangeProtocol.Type] = [
+        // The hybrid is ahead of the elliptic curves, so that a server that has it is asked for it.
+        HybridKeyExchange<MLKEM768X25519SHA256>.self,
         EllipticCurveKeyExchange<P384.KeyAgreement.PrivateKey>.self,
         EllipticCurveKeyExchange<P256.KeyAgreement.PrivateKey>.self,
         EllipticCurveKeyExchange<P521.KeyAgreement.PrivateKey>.self,

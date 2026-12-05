@@ -1,5 +1,6 @@
 import Foundation
 import GitKit
+@testable import NIOSSH
 import Testing
 
 /// An OpenSSH server run by the test, as the current user, on a free port
@@ -120,6 +121,22 @@ final class LocalSSHServer: @unchecked Sendable {
             "UsePAM yes",
             "PAMServiceName \(service)"
         ]
+    }
+
+    /// The key exchanges Wye asks for, in the order it asks, that this
+    /// machine's OpenSSH has too.
+    static let keyExchanges: [String] = {
+        let known = (try? runTool("/usr/bin/ssh", ["-Q", "kex"], in: FileManager.default.temporaryDirectory)) ?? ""
+        let names = Set(known.split(whereSeparator: \.isNewline).map(String.init))
+        return SSHKeyExchangeStateMachine.supportedKeyExchangeAlgorithms.map(String.init).filter(names.contains)
+    }()
+
+    /// The key exchange the server's log says each connection settled on,
+    /// when its LogLevel is DEBUG1.
+    var keyExchangesUsed: [String] {
+        log.split(whereSeparator: \.isNewline).compactMap { line in
+            line.range(of: "kex: algorithm: ").map { String(line[$0.upperBound...].prefix { $0 != " " }) }
+        }
     }
 
     /// The modules a PAM service of this machine authenticates with, in
@@ -378,6 +395,56 @@ struct SSHServerTests {
         } throws: { error in
             guard case RemoteError.remoteCommandFailed(_, let message) = error else { return false }
             return message.contains("does not appear to be a git repository")
+        }
+    }
+
+    // MARK: Key exchange
+
+    /// Each key exchange Wye asks for, with a server that takes no other.
+    /// For the hybrid one this is Wye's side of it against OpenSSH's: the
+    /// keys the two arrive at are the same only if every step of it is.
+    @Test(arguments: LocalSSHServer.keyExchanges)
+    func eachKeyExchangeWorks(_ algorithm: String) async throws {
+        defer { finish() }
+        let only = try LocalSSHServer(options: ["KexAlgorithms \(algorithm)", "LogLevel DEBUG1"])
+        defer { only.stop() }
+        try knownHosts.trust(only.presentedHostKey)
+        let credentials = TestCredentials(keys: [only.clientKey], knownHosts: knownHosts)
+        let local = work.url.appending(path: "local")
+
+        let repository = try await Repository.clone(from: only.url(remote), to: local, credentials: credentials)
+        #expect(try git(["rev-parse", "HEAD"], in: local) == (try git(["rev-parse", "main"], in: remote)))
+        try git(["config", "user.name", "Local"], in: local)
+        try git(["config", "user.email", "local@example.com"], in: local)
+        try randomData(count: 256 << 10).write(to: local.appending(path: "random.bin"))
+        try git(["add", "random.bin"], in: local)
+        try git(["commit", "--quiet", "-m", "Over \(algorithm)"], in: local)
+        _ = try await repository.push(credentials: credentials)
+        #expect(try git(["rev-parse", "main"], in: remote) == (try git(["rev-parse", "HEAD"], in: local)))
+
+        let used = only.keyExchangesUsed
+        #expect(!used.isEmpty)
+        #expect(used.allSatisfy { $0 == algorithm })
+    }
+
+    /// A server that has the hybrid key exchange is asked for it, wherever
+    /// it puts it in its own list.
+    @Test(.enabled(
+        if: LocalSSHServer.keyExchanges.contains("mlkem768x25519-sha256"),
+        "This machine's OpenSSH does not have the hybrid key exchange."
+    ))
+    func theHybridKeyExchangeIsPreferred() async throws {
+        defer { finish() }
+        // The second is a server left to its own list.
+        for offered in ["curve25519-sha256,ecdh-sha2-nistp384,mlkem768x25519-sha256", nil] {
+            let expected = "mlkem768x25519-sha256"
+            let server = try LocalSSHServer(options: (offered.map { ["KexAlgorithms \($0)"] } ?? []) + ["LogLevel DEBUG1"])
+            defer { server.stop() }
+            try knownHosts.trust(server.presentedHostKey)
+            let credentials = TestCredentials(keys: [server.clientKey], knownHosts: knownHosts)
+            let local = work.url.appending(path: "preferred-\(server.port)")
+            _ = try await Repository.clone(from: server.url(remote), to: local, credentials: credentials)
+            #expect(server.keyExchangesUsed == [expected])
         }
     }
 

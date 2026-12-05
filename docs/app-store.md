@@ -224,7 +224,9 @@ next upload.** What is in the app now:
 - Every cryptographic primitive it uses comes from the operating system's
   CryptoKit, through swift-crypto (which on Apple platforms only forwards to
   CryptoKit; its BoringSSL copy is not compiled): AES-GCM, Curve25519 and
-  NIST-curve ECDH, Ed25519 and ECDSA signatures, SHA-2. RSA signatures
+  NIST-curve ECDH, ML-KEM-768 (the post-quantum half of the
+  `mlkem768x25519-sha256` key exchange), Ed25519 and ECDSA signatures,
+  SHA-2. RSA signatures
   (PKCS #1 v1.5 with SHA-256 or SHA-512) and RSA key generation come from
   the Security framework (`SecKey`), not from swift-crypto's BoringSSL.
 - One algorithm is the app's own: bcrypt_pbkdf (on a small Blowfish), used
