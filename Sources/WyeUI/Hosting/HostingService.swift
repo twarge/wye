@@ -92,7 +92,7 @@ enum HostingEndpoints {
     static func newTokenPage(kind: HostingKind, host: String, scheme: String = "https") -> URL? {
         let base = "\(scheme)://\(host.lowercased())"
         return switch kind {
-        case .github: URL(string: base + "/settings/tokens/new?scopes=repo,read:org&description=Wye")
+        case .github: URL(string: base + "/settings/tokens/new?scopes=repo,read:org,workflow&description=Wye")
         case .gitlab: URL(string: base + "/-/user_settings/personal_access_tokens?name=Wye&scopes=api,write_repository")
         case .bitbucket: URL(string: "https://id.atlassian.com/manage-profile/security/api-tokens")
         case .gitea: URL(string: base + "/user/settings/applications")
@@ -103,8 +103,8 @@ enum HostingEndpoints {
     static func tokenScopes(kind: HostingKind) -> String {
         switch kind {
         case .github:
-            "A classic token with the “repo” and “read:org” scopes, or a fine-grained token with read and write "
-                + "access to Contents, Pull requests and Administration (to publish), and read access to Metadata and Commit statuses."
+            "A classic token with the “repo”, “read:org” and “workflow” scopes, or a fine-grained token with read and write "
+                + "access to Contents, Workflows, Pull requests and Administration (to publish), and read access to Metadata and Commit statuses."
         case .gitlab:
             "The “api” and “write_repository” scopes."
         case .bitbucket:

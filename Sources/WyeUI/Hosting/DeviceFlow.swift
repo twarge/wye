@@ -28,7 +28,7 @@ enum OAuthConfiguration {
 
     static func scopes(for kind: HostingKind) -> String {
         switch kind {
-        case .github: "repo read:org"
+        case .github: "repo read:org workflow"
         case .gitlab: "api write_repository"
         case .bitbucket, .gitea: ""
         }
