@@ -64,6 +64,13 @@ extension RepositoryModel {
         commitIdentity ?? workingCopy.identity
     }
 
+    /// Reads who commits are by again, after the identities in Settings
+    /// changed: the default one is in git's global configuration, which
+    /// nothing watches.
+    func refreshIdentity() async {
+        workingCopy.identity = await repository.read { $0.identity() }
+    }
+
     /// Whether and how the composer's commit is signed.
     var composerSigningPlan: SigningPlan {
         AuthorProfiles.shared.signingPlan(for: commitProfile, repositorySigns: interface.stored.signsCommits)

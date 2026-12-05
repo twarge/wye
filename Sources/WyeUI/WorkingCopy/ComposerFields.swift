@@ -133,6 +133,12 @@ struct AuthorMenu: View {
     @Bindable var model: RepositoryModel
 
     var body: some View {
+        content
+            // An identity set or changed in Settings shows here at once.
+            .task(id: AuthorProfiles.shared.defaultProfile?.identity) { await model.refreshIdentity() }
+    }
+
+    @ViewBuilder private var content: some View {
         let profiles = AuthorProfiles.shared
         if let identity = model.composerIdentity {
             Menu {

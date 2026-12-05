@@ -43,6 +43,16 @@ import Testing
         // And so does the one that was open, which reads the file again.
         #expect(try await repository.isIgnored("notes.wye-global-test"))
 
+        // An identity set while a repository is open is read by it, though
+        // there was no global configuration when it was opened.
+        try fixture.git("config", "--unset", "user.name")
+        try fixture.git("config", "--unset", "user.email")
+        let unnamed = try fixture.open()
+        #expect(try await unnamed.read { $0.identity() } == nil)
+        let identity = GitIdentity(name: "Global Author", email: "global@example.com")
+        try GitEnvironment.setGlobalIdentity(identity)
+        #expect(try await unnamed.read { $0.identity() } == identity)
+
         // A file the user emptied is not filled again.
         try GitEnvironment.removeGlobalIgnorePatterns(Set(try GitEnvironment.globalIgnorePatterns()))
         try GitEnvironment.useGlobalConfiguration(in: directory)
