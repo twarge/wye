@@ -91,6 +91,14 @@ struct WorkingCopyView: View {
             }
         }
         .listStyle(.plain)
+        #if os(macOS)
+        // A double-click moves the file or the folder to the other section.
+        // The rows have their own menus; elsewhere a primary action would
+        // take over a tap, which selects.
+        .contextMenu(forSelectionType: ChangeRowID.self, menu: { _ in }, primaryAction: { rows in
+            moveAcross(SelectedChanges(rows, in: sections))
+        })
+        #endif
         .remembersScroll(from: { model.viewMemory.mark(for: .workingCopy) }, isRecording: !isFiltering) {
             model.viewMemory.note($0, for: .workingCopy)
         }
@@ -408,6 +416,15 @@ struct WorkingCopyView: View {
             case .unstaged: await model.stage(action.paths)
             case .staged: await model.unstage(action.paths)
             }
+        }
+    }
+
+    /// Stages the rows under Unstaged and unstages those under Staged, so
+    /// that each goes to the other section.
+    private func moveAcross(_ rows: SelectedChanges) {
+        Task {
+            if !rows.unstaged.isEmpty { await model.stage(rows.unstaged) }
+            if !rows.staged.isEmpty { await model.unstage(rows.staged) }
         }
     }
 
