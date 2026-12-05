@@ -1032,7 +1032,7 @@ struct WorkingCopyDetailView: View {
         }
         do {
             let options = DiffPreferences.shared.options
-            let staged = try await model.repository.stagedDiff(of: path, options: options)
+            let staged = try await model.repository.stagedDiff(of: path, options: options, against: model.stagingBase)
             let unstaged = try await model.repository.unstagedDiff(of: path, options: options)
             guard !Task.isCancelled else { return }
             // Line IDs only mean something within the diff they were read

@@ -40,7 +40,8 @@ extension RepositoryModel {
 
     func unstage(lines: Set<Int>, of file: FileDiff) async {
         let options = DiffPreferences.shared.options
-        await perform(.unstage) { try await $0.unstage(lines: lines, of: file, options: options) }
+        let base = stagingBase
+        await perform(.unstage) { try await $0.unstage(lines: lines, of: file, options: options, against: base) }
     }
 
     func discard(lines: Set<Int>, of file: FileDiff) async {
@@ -65,8 +66,16 @@ extension RepositoryModel {
         snapshot?.head.target != nil && (snapshot?.state ?? .clean) == .clean
     }
 
-    /// Switches the composer to amending, loading the last commit's message,
-    /// or back, restoring what was being written before.
+    /// What the index is compared with: while amending, the commit before
+    /// the last one, so that the last commit's files are listed as staged
+    /// and can be unstaged, which takes them out of the amended commit.
+    var stagingBase: StagingBase {
+        workingCopy.isAmending ? .beforeHead : .head
+    }
+
+    /// Switches the composer to amending, loading the last commit's message
+    /// and listing its files as staged, or back, restoring what was being
+    /// written before.
     func setAmending(_ isAmending: Bool) async {
         if isAmending {
             guard !workingCopy.isAmending else { return }
@@ -76,12 +85,17 @@ extension RepositoryModel {
                 (workingCopy.subject, workingCopy.details) = Self.split(message)
             } catch {
                 report(error)
+                return
             }
         } else if let draft = workingCopy.amend {
             workingCopy.amend = nil
             workingCopy.subject = draft.subject
             workingCopy.details = draft.details
+        } else {
+            return
         }
+        // What counts as staged has changed.
+        await refresh()
     }
 
     /// Commits, or amends the last commit while the composer is amending.

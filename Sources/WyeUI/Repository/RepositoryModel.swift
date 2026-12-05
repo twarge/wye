@@ -238,8 +238,9 @@ final class RepositoryModel: Identifiable {
         await finishLoading()
         do {
             // In one turn, so the window shows them together.
+            let base = stagingBase
             let (snapshot, entries, identity) = try await repository.read { repository in
-                (try repository.snapshot(), try repository.status(), repository.identity())
+                (try repository.snapshot(), try repository.status(against: base), repository.identity())
             }
             workingCopy.entries = entries
             workingCopy.identity = identity
@@ -330,7 +331,8 @@ final class RepositoryModel: Identifiable {
     /// Unstages every staged change to the files.
     func unstage(_ paths: [String]) async {
         guard !paths.isEmpty else { return }
-        await perform(.unstage) { try await $0.unstage(paths) }
+        let base = stagingBase
+        await perform(.unstage) { try await $0.unstage(paths, against: base) }
     }
 
     func stageAll() async {
@@ -340,7 +342,8 @@ final class RepositoryModel: Identifiable {
 
     func unstageAll() async {
         let paths = workingCopy.entries.filter { $0.staged != nil }.map(\.path)
-        await perform(.unstage) { try await $0.unstage(paths) }
+        let base = stagingBase
+        await perform(.unstage) { try await $0.unstage(paths, against: base) }
     }
 
     func commit() async {

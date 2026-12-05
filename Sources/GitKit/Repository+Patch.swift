@@ -46,10 +46,15 @@ extension Repository {
     }
 
     /// Unstages some of a file's staged lines, given by their IDs in `file`,
-    /// its staged diff as last read with `options`.
-    public func unstage(lines: Set<Int>, of file: FileDiff, options: DiffOptions = .standard) throws {
-        try apply(lines, of: file, side: .staged, options: options, reversed: true, location: GIT_APPLY_LOCATION_INDEX) {
-            try unstage([file.path])
+    /// its staged diff as last read with `options` against `base`.
+    public func unstage(
+        lines: Set<Int>, of file: FileDiff, options: DiffOptions = .standard, against base: StagingBase = .head
+    ) throws {
+        try apply(
+            lines, of: file, side: .staged, against: base, options: options, reversed: true,
+            location: GIT_APPLY_LOCATION_INDEX
+        ) {
+            try unstage([file.path], against: base)
         }
     }
 
@@ -75,11 +80,11 @@ extension Repository {
     ///     but a diff that leaves out whitespace changes is refused: its
     ///     unchanged lines need not match the text the patch applies to.
     private func apply(
-        _ ids: Set<Int>, of file: FileDiff, side: WorkingCopySide, options: DiffOptions, reversed: Bool,
-        location: git_apply_location_t, wholeFile: () throws -> Void
+        _ ids: Set<Int>, of file: FileDiff, side: WorkingCopySide, against base: StagingBase = .head,
+        options: DiffOptions, reversed: Bool, location: git_apply_location_t, wholeFile: () throws -> Void
     ) throws {
         guard options.isExact else { throw WorkingCopyError.inexactDiff }
-        let source = try patchSource(of: file, side: side, options: options)
+        let source = try patchSource(of: file, side: side, against: base, options: options)
         let changed = source.changedLineIDs
         let selected = ids.intersection(changed)
         guard !selected.isEmpty else { throw WorkingCopyError.nothingSelected }
@@ -105,8 +110,10 @@ extension Repository {
 
     /// Reads a file's diff again with every line's exact bytes, which the
     /// shown diff does not keep, and checks it is still the diff that was shown.
-    func patchSource(of shown: FileDiff, side: WorkingCopySide, options: DiffOptions) throws -> PatchSource {
-        try withWorkingCopyDiff(of: shown.path, side: side, options: options) { diff, sources in
+    func patchSource(
+        of shown: FileDiff, side: WorkingCopySide, against base: StagingBase = .head, options: DiffOptions
+    ) throws -> PatchSource {
+        try withWorkingCopyDiff(of: shown.path, side: side, against: base, options: options) { diff, sources in
             guard git_diff_num_deltas(diff) == 1,
                   try DiffBuilder.files(in: diff, old: sources.old, new: sources.new).first == shown else {
                 throw WorkingCopyError.diffChanged(path: shown.path)
@@ -126,7 +133,7 @@ extension Repository {
     /// `unstagedDiff(of:)` read it this way too, so a patch made here numbers
     /// its lines as the shown diff does.
     func withWorkingCopyDiff<Result>(
-        of path: String, side: WorkingCopySide, options diffOptions: DiffOptions,
+        of path: String, side: WorkingCopySide, against base: StagingBase = .head, options diffOptions: DiffOptions,
         _ body: (OpaquePointer?, (old: ContentSource?, new: ContentSource?)) throws -> Result
     ) throws -> Result {
         var options = git_diff_options()
@@ -144,12 +151,10 @@ extension Repository {
             let sources: (old: ContentSource?, new: ContentSource?)
             switch side {
             case .staged:
-                let head = try headCommit()
-                defer { git_commit_free(head) }
-                let headTree = try tree(of: head)
-                defer { git_tree_free(headTree) }
-                try check(git_diff_tree_to_index(&diff, pointer, headTree, nil, &options))
-                sources = (DiffBuilder.source(head), .index)
+                sources = try withStagingBase(base) { commit, tree in
+                    try check(git_diff_tree_to_index(&diff, pointer, tree, nil, &options))
+                    return (DiffBuilder.source(commit), .index)
+                }
             case .unstaged:
                 try check(git_diff_index_to_workdir(&diff, pointer, nil, &options))
                 sources = (.index, .workingTree)

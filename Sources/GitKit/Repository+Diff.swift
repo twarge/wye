@@ -33,9 +33,12 @@ extension Repository {
         ))
     }
 
-    /// A file's changes between `HEAD` and the index.
-    public func stagedDiff(of path: String, options: DiffOptions = .standard) throws -> FileDiff? {
-        try withWorkingCopyDiff(of: path, side: .staged, options: options) { diff, sources in
+    /// A file's changes between `HEAD` and the index, or while amending,
+    /// between the commit before and the index: `base`.
+    public func stagedDiff(
+        of path: String, options: DiffOptions = .standard, against base: StagingBase = .head
+    ) throws -> FileDiff? {
+        try withWorkingCopyDiff(of: path, side: .staged, against: base, options: options) { diff, sources in
             withSubmoduleCommits(try DiffBuilder.files(in: diff, old: sources.old, new: sources.new)).first
         }
     }

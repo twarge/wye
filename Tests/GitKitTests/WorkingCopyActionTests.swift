@@ -78,6 +78,57 @@ import Testing
         #expect(try fixture.git("rev-list", "--count", "HEAD") == "2")
     }
 
+    @Test func amendingListsTheLastCommitAsStaged() async throws {
+        defer { fixture.remove() }
+        try fixture.commit("a.txt", "one\ntwo\nthree\n", message: "First")
+        try fixture.write("ONE\ntwo\nTHREE\n", to: "a.txt")
+        try fixture.write("new\n", to: "b.txt")
+        try fixture.git("add", "a.txt", "b.txt")
+        try fixture.git("commit", "-m", "Second")
+        let repository = try fixture.open()
+        #expect(try await repository.status().isEmpty)
+
+        // Against the commit before, what the last commit changed is staged.
+        var entries = try await repository.status(against: .beforeHead)
+        #expect(entries.map(\.path) == ["a.txt", "b.txt"])
+        #expect(entries.map(\.staged) == [.modified, .added])
+        #expect(entries.allSatisfy { $0.unstaged == nil })
+
+        // Unstaging a file takes it out of the commit and leaves it on disk.
+        try await repository.unstage(["b.txt"], against: .beforeHead)
+        entries = try await repository.status(against: .beforeHead)
+        #expect(entries.map(\.path) == ["a.txt", "b.txt"])
+        #expect(entries.map(\.staged) == [.modified, nil])
+        #expect(entries.map(\.unstaged) == [nil, .untracked])
+
+        // So does unstaging some of a file's lines.
+        let diff = try #require(try await repository.stagedDiff(of: "a.txt", against: .beforeHead))
+        let line = try #require(diff.hunks.flatMap(\.lines).first { $0.kind == .addition && $0.text.contains("THREE") })
+        let removed = try #require(diff.hunks.flatMap(\.lines).first { $0.kind == .deletion && $0.text.contains("three") })
+        try await repository.unstage(lines: [line.id, removed.id], of: diff, against: .beforeHead)
+
+        try await repository.amend(message: "Second, with less")
+        #expect(try fixture.git("show", "--format=", "--name-only", "HEAD") == "a.txt")
+        #expect(try fixture.git("show", "HEAD:a.txt") == "ONE\ntwo\nthree")
+        #expect(try fixture.git("status", "--porcelain") == "M a.txt\n?? b.txt")
+        #expect(try fixture.git("rev-list", "--count", "HEAD") == "2")
+    }
+
+    @Test func amendingTheFirstCommitListsEveryFileAsStaged() async throws {
+        defer { fixture.remove() }
+        try fixture.commit("a.txt", "one\n", message: "First")
+        let repository = try fixture.open()
+        let entries = try await repository.status(against: .beforeHead)
+        #expect(entries.map(\.path) == ["a.txt"])
+        #expect(entries.map(\.staged) == [.added])
+        let diff = try #require(try await repository.stagedDiff(of: "a.txt", against: .beforeHead))
+        #expect(diff.change == .added)
+
+        try await repository.unstage(["a.txt"], against: .beforeHead)
+        #expect(try await repository.status(against: .beforeHead).map(\.unstaged) == [.untracked])
+        #expect(try fixture.git("status", "--porcelain") == "D  a.txt\n?? a.txt")
+    }
+
     @Test func refusesToAmendNothing() async throws {
         defer { fixture.remove() }
         let repository = try fixture.open()
