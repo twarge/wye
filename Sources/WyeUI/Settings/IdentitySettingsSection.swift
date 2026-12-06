@@ -175,7 +175,6 @@ private struct ProfileEditor: View {
     var body: some View {
         SheetStack(profile.name.isEmpty ? "New Identity" : profile.name) {
             Form {
-                SheetTitleSection()
                 Section {
                     TextField("Name", text: $profile.name)
                         .textContentType(.name)
@@ -184,7 +183,7 @@ private struct ProfileEditor: View {
                         .autocorrectionDisabled()
                         .noAutocapitalization()
                 }
-                Section {
+                SheetSection {
                     Picker("Sign Commits", selection: $profile.signsCommits) {
                         Text("As Set for All").tag(Bool?.none)
                         Text("Always").tag(Bool?.some(true))
@@ -196,11 +195,11 @@ private struct ProfileEditor: View {
                             Text(key.comment.isEmpty ? key.kind.displayName : key.comment).tag(String?.some(key.id))
                         }
                     }
-                } footer: {
+                } note: {
                     Text("A work identity can sign with its own key, which you add to that account’s hosting service.")
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
@@ -216,7 +215,7 @@ private struct ProfileEditor: View {
                 }
             }
         }
-        .sheetMinimumSize(width: 420, height: 340)
+        .sheetMinimumSize(width: 420)
     }
 }
 
@@ -235,23 +234,22 @@ private struct SignerEditor: View {
         )
         SheetStack("Add Signer") {
             Form {
-                SheetTitleSection()
                 TextField("Email", text: $principal, prompt: Text("someone@example.com"))
                     .autocorrectionDisabled()
                     .noAutocapitalization()
-                Section {
+                SheetSection {
                     TextField("Public Key", text: $publicKey, prompt: Text("ssh-ed25519 AAAA…"), axis: .vertical)
                         .font(.code)
                         .autocorrectionDisabled()
                         .noAutocapitalization()
-                } footer: {
+                } note: {
                     if !publicKey.isEmpty, signer.key == nil {
                         Text("This is not an Ed25519, ECDSA or RSA public key.")
                             .foregroundStyle(.red)
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
@@ -265,6 +263,6 @@ private struct SignerEditor: View {
                 }
             }
         }
-        .sheetMinimumSize(width: 420, height: 300)
+        .sheetMinimumSize(width: 420)
     }
 }

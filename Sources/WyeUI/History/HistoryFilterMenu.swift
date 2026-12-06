@@ -133,7 +133,6 @@ private struct DateRangeSheet: View {
     var body: some View {
         SheetStack("Dates") {
             Form {
-                SheetTitleSection()
                 Section {
                     Toggle("From", isOn: $hasStart)
                     if hasStart {
@@ -148,7 +147,7 @@ private struct DateRangeSheet: View {
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
@@ -168,6 +167,6 @@ private struct DateRangeSheet: View {
                 }
             }
         }
-        .sheetMinimumSize(width: 340, height: 260)
+        .sheetMinimumSize(width: 340)
     }
 }

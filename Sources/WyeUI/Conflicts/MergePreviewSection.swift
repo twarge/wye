@@ -16,9 +16,9 @@ struct MergePreviewSection: View {
     var note: String?
 
     var body: some View {
-        Section {
+        SheetSection {
             MergePreviewLine(model: model, operation: operation)
-        } footer: {
+        } note: {
             Text(note ?? "Checked without changing anything. Local changes are not part of it.")
         }
     }

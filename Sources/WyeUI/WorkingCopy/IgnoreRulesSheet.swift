@@ -18,15 +18,14 @@ struct IgnoreRulesSheet: View {
     var body: some View {
         SheetStack("Ignore Rules") {
             Form {
-                SheetTitleSection()
-                Section {
+                SheetSection {
                     Picker("Rules In", selection: $file) {
                         Text(".gitignore").tag(IgnoreFile.shared)
                         Text("This Clone Only").tag(IgnoreFile.local)
                         Text("Every Repository").tag(IgnoreFile.global)
                     }
                     .pickerStyle(.segmented)
-                } footer: {
+                } note: {
                     switch file {
                     case .shared:
                         Text("The .gitignore at the top of the repository. Committing it shares the rules with everyone.")
@@ -132,7 +131,7 @@ struct IgnoreRuleSections: View {
             }
         }
 
-        Section {
+        SheetSection {
             HStack {
                 TextField(isGlobal ? "Pattern, such as *.swp or .idea/" : "Pattern, such as *.log or /build/", text: $newPattern)
                     .font(.code)
@@ -144,7 +143,7 @@ struct IgnoreRuleSections: View {
             }
         } header: {
             Text("Add a Rule")
-        } footer: {
+        } note: {
             Text("A leading / anchors a rule to the top of the repository, a trailing / matches only folders, and * matches anything but /.")
         }
     }
@@ -165,7 +164,6 @@ struct GlobalIgnoreRulesSheet: View {
     var body: some View {
         SheetStack("Ignored in Every Repository") {
             Form {
-                SheetTitleSection()
                 Section {
                     Text(Self.explanation)
                         .foregroundStyle(.secondary)

@@ -158,17 +158,16 @@ private struct NewSSHKeySheet: View {
     var body: some View {
         SheetStack("New SSH Key") {
             Form {
-                SheetTitleSection()
                 if let created {
-                    Section {
+                    SheetSection {
                         SSHPublicKeyRow(key: created)
                     } header: {
                         Text("Public Key")
-                    } footer: {
+                    } note: {
                         Text("Add this to your account on the hosting service, in its SSH key settings.")
                     }
                 } else {
-                    Section {
+                    SheetSection {
                         Picker("Kind", selection: $choice) {
                             ForEach(NewSSHKeyChoice.all, id: \.self) { choice in
                                 Text(verbatim: choice.title).tag(choice)
@@ -176,12 +175,12 @@ private struct NewSSHKeySheet: View {
                         }
                         TextField("Comment", text: $comment)
                             .autocorrectionDisabled()
-                    } footer: {
+                    } note: {
                         Text("The comment is how the key is named on the hosting service. Choose an ECDSA or RSA key where Ed25519 keys are not accepted.")
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 if created == nil {
                     ToolbarItem(placement: .cancellationAction) {
@@ -235,17 +234,17 @@ private struct ImportSSHKeySheet: View {
     var body: some View {
         SheetStack("Import SSH Key") {
             Form {
-                SheetTitleSection()
-                Section {
+                SheetSection {
                     TextEditor(text: $text)
                         .font(.smallCode)
                         .frame(minHeight: 120)
                         .autocorrectionDisabled()
                         .noAutocapitalization()
+                        .sheetTextEditorStyle()
                     Button("Choose File…") { isChoosingFile = true }
                 } header: {
                     Text("Private Key")
-                } footer: {
+                } note: {
                     Text("Paste a key that begins “-----BEGIN OPENSSH PRIVATE KEY-----”, or choose its file, such as id_ed25519. Wye keeps a copy in the Keychain.")
                 }
                 if isEncrypted {
@@ -265,7 +264,7 @@ private struct ImportSSHKeySheet: View {
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }

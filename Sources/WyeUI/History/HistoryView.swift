@@ -726,7 +726,6 @@ struct NewBranchSheet: View {
     var body: some View {
         SheetStack("New Branch") {
             Form {
-                SheetTitleSection()
                 TextField("Name", text: $name)
                     .autocorrectionDisabled()
                 LabeledContent("Starting Point") {
@@ -735,7 +734,7 @@ struct NewBranchSheet: View {
                 }
                 Toggle("Check Out", isOn: $checksOut)
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }

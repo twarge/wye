@@ -16,9 +16,8 @@ struct StashSheet: View {
     var body: some View {
         SheetStack(title) {
             Form {
-                SheetTitleSection()
                 if let paths {
-                    Section {
+                    SheetSection {
                         ForEach(paths.prefix(8), id: \.self) { path in
                             Text(path)
                                 .font(.callout)
@@ -29,23 +28,23 @@ struct StashSheet: View {
                             Text("and \((paths.count - 8).formatted()) more")
                                 .foregroundStyle(.secondary)
                         }
-                    } footer: {
+                    } note: {
                         Text("Only these files’ changes, staged and unstaged, go into the stash. The other changes stay.")
                     }
                 }
-                Section {
+                SheetSection {
                     TextField("Message", text: $message, prompt: Text("Optional"))
-                } footer: {
+                } note: {
                     Text("Without a message, the stash is named after the branch and its last commit.")
                 }
-                Section {
+                SheetSection {
                     Toggle("Include untracked files", isOn: $includeUntracked)
                     Toggle("Keep staged changes", isOn: $keepIndex)
-                } footer: {
+                } note: {
                     Text("Keeping staged changes stashes them too, but also leaves them in place.")
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }

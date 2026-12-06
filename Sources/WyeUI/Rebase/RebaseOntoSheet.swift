@@ -13,12 +13,12 @@ struct RebaseOntoSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "Rebase Onto", confirmTitle: "Rebase", canConfirm: canConfirm, confirm: rebase) {
-            Section {
+            SheetSection {
                 LabeledContent("Branch", value: model.headBranchName ?? "Detached HEAD")
                 RevisionField(title: "Commits after", prompt: "Upstream: branch, tag or commit",
                               text: $upstream, choices: choices)
                 RevisionField(title: "Onto", prompt: "New base: branch, tag or commit", text: $newBase, choices: choices)
-            } footer: {
+            } note: {
                 VStack(alignment: .leading, spacing: 4) {
                     if let failure {
                         Label(failure, systemImage: "exclamationmark.triangle")

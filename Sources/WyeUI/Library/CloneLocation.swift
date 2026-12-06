@@ -164,15 +164,17 @@ struct CloneLocationSettingsRow: View {
                 }
             }
             .fixedSize()
-        }
-        .help("The folder the Clone and New Repository sheets start with")
-        .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
-            do {
-                try library.setCloneFolder(try result.get())
-            } catch {
-                self.error = Notice(error)
+            // On the menu, not the row: a form lines a row's label up with
+            // the others only when the row itself is what it is given.
+            .help("The folder the Clone and New Repository sheets start with")
+            .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
+                do {
+                    try library.setCloneFolder(try result.get())
+                } catch {
+                    self.error = Notice(error)
+                }
             }
+            .notice(for: $error)
         }
-        .notice(for: $error)
     }
 }

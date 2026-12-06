@@ -192,13 +192,13 @@ struct RewordSheet: View {
     var body: some View {
         SheetStack("Edit Message") {
             Form {
-                SheetTitleSection()
-                Section {
+                SheetSection {
                     TextEditor(text: $message)
                         .font(.body)
                         .frame(minHeight: 140)
                         .disabled(!isLoaded)
-                } footer: {
+                        .sheetTextEditorStyle()
+                } note: {
                     if let pushedTo {
                         Text("This commit is already on \(pushedTo). Changing its message here makes a new commit, "
                              + "and \(pushedTo) only takes it with a force push.")
@@ -207,7 +207,7 @@ struct RewordSheet: View {
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }

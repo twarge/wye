@@ -97,7 +97,6 @@ struct HostKeySheet: View {
     var body: some View {
         SheetStack(prompt.hasChanged ? "Host Key Changed" : "Unknown Host") {
             Form {
-                SheetTitleSection()
                 Section {
                     if prompt.hasChanged {
                         Label {
@@ -126,7 +125,7 @@ struct HostKeySheet: View {
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { broker.decline() }

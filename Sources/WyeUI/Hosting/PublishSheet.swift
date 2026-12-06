@@ -43,14 +43,13 @@ struct PublishSheet: View {
     var body: some View {
         SheetStack(kind.map { "Publish to \($0.shortTitle)" } ?? "Publish") {
             Form {
-                SheetTitleSection()
                 if accounts.isEmpty {
                     Section {
                         Text("Sign in to \(kind?.title ?? "a hosting service") to publish this repository there.")
                         Button("Add Account…", systemImage: "plus") { isAdding = true }
                     }
                 } else {
-                    Section {
+                    SheetSection {
                         Picker("Account", selection: Binding { account?.id } set: { accountID = $0 }) {
                             ForEach(accounts) { account in
                                 Text("\(account.login) on \(account.host)").tag(UUID?.some(account.id))
@@ -70,15 +69,15 @@ struct PublishSheet: View {
                             .noAutocapitalization()
                         TextField("Description", text: $description, prompt: Text("Optional"))
                         Toggle("Private", isOn: $isPrivate)
-                    } footer: {
+                    } note: {
                         Text(isPrivate ? "Only people you give access can see it." : "Anyone can see it.")
                     }
-                    Section {
+                    SheetSection {
                         Picker("Address", selection: $prefersSSH) {
                             Text("HTTPS").tag(false)
                             Text("SSH").tag(true)
                         }
-                    } footer: {
+                    } note: {
                         Text(footer)
                     }
                 }
@@ -89,7 +88,7 @@ struct PublishSheet: View {
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .disabled(isPublishing)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -106,7 +105,7 @@ struct PublishSheet: View {
                 }
             }
         }
-        .sheetMinimumSize(width: 440, height: 360)
+        .sheetMinimumSize(width: 440)
         .interactiveDismissDisabled(isPublishing)
         .onAppear {
             if name.isEmpty { name = Self.suggestedName(model.name) }

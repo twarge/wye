@@ -27,10 +27,10 @@ struct MergeSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            Section {
+            SheetSection {
                 TextField("Message", text: $message, prompt: Text(defaultMessage), axis: .vertical)
                     .lineLimit(1...4)
-            } footer: {
+            } note: {
                 Text("Used when the merge makes a commit. Leave it empty for the usual message.")
             }
         }
@@ -83,10 +83,10 @@ struct RebaseSheet: View {
         BranchingSheetForm(
             title: "Rebase", confirmTitle: "Rebase", canConfirm: model.headBranchName != nil, confirm: rebase
         ) {
-            Section {
+            SheetSection {
                 LabeledContent("Rebase", value: model.headBranchName ?? "Detached HEAD")
                 LabeledContent("Onto", value: RepositoryModel.displayName(ofReference: onto))
-            } footer: {
+            } note: {
                 Text(explanation)
             }
             MergePreviewSection(model: model, operation: .rebase(onto: onto))

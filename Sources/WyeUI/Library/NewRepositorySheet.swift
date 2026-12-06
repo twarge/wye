@@ -21,8 +21,7 @@ struct NewRepositorySheet: View {
     var body: some View {
         SheetStack("New Repository") {
             Form {
-                SheetTitleSection()
-                Section {
+                SheetSection {
                     TextField("Name", text: $name, prompt: Text("project"))
                         .autocorrectionDisabled()
                         .noAutocapitalization()
@@ -31,12 +30,12 @@ struct NewRepositorySheet: View {
                     } else {
                         LabeledContent("Location", value: library.newRepositoryFolderTitle)
                     }
-                } footer: {
+                } note: {
                     if !trimmedName.isEmpty, trimmedName.contains("/") {
                         Text("A name can’t contain a slash.").foregroundStyle(.red)
                     }
                 }
-                Section {
+                SheetSection {
                     TextField("Initial Branch", text: $branch, prompt: Text(NewRepositoryPreferences.standardBranch))
                         .autocorrectionDisabled()
                         .noAutocapitalization()
@@ -46,7 +45,7 @@ struct NewRepositorySheet: View {
                             Text(template.title).tag(template)
                         }
                     }
-                } footer: {
+                } note: {
                     if !trimmedBranch.isEmpty, !Repository.isValidBranchName(trimmedBranch) {
                         Text("“\(trimmedBranch)” is not a valid branch name.").foregroundStyle(.red)
                     } else {
@@ -54,7 +53,7 @@ struct NewRepositorySheet: View {
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .disabled(isCreating)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

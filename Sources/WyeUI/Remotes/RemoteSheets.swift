@@ -66,7 +66,7 @@ struct PullSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "Pull", confirmTitle: "Pull", canConfirm: canPull, confirm: pull) {
-            Section {
+            SheetSection {
                 Picker("Remote", selection: $remote) {
                     ForEach(model.remoteNames, id: \.self) { name in
                         Text(name).tag(name)
@@ -85,7 +85,7 @@ struct PullSheet: View {
                 }
                 .disabled(branches.isEmpty)
                 LabeledContent("Into", value: model.headBranchName ?? "Detached HEAD")
-            } footer: {
+            } note: {
                 Text(summary)
             }
             Section {
@@ -212,14 +212,14 @@ struct FetchOptionsSheet: View {
                     }
                 }
             }
-            Section {
+            SheetSection {
                 Toggle("Remove Deleted Remote Branches", isOn: $prune)
                 Picker("Tags", selection: $tags) {
                     ForEach(FetchTags.allCases, id: \.self) { tags in
                         Text(tags.title).tag(tags)
                     }
                 }
-            } footer: {
+            } note: {
                 Text(tags.explanation)
             }
         }
@@ -276,7 +276,7 @@ struct PushSheet: View {
             title: "Push", confirmTitle: force ? "Force Push" : "Push", isDestructive: force, canConfirm: canPush,
             confirm: push
         ) {
-            Section {
+            SheetSection {
                 Picker("Branch", selection: $branch) {
                     ForEach(model.snapshot?.branches ?? []) { branch in
                         Text(branch.name).tag(branch.id)
@@ -299,13 +299,13 @@ struct PushSheet: View {
                         }
                     }
                 }
-            } footer: {
+            } note: {
                 Text(summary)
             }
-            Section {
+            SheetSection {
                 Toggle("Push All Tags", isOn: $pushesTags)
                 Toggle("Force Push", isOn: $force)
-            } footer: {
+            } note: {
                 if force {
                     Text("Commits on \(destination) that are not on this branch will be lost. "
                          + "Wye refuses if the remote branch changed since the last fetch. Tags are never forced.")
@@ -455,11 +455,11 @@ struct RenameRemoteSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "Rename Remote", confirmTitle: "Rename", canConfirm: canRename, confirm: rename) {
-            Section {
+            SheetSection {
                 TextField("Name", text: $name)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
-            } footer: {
+            } note: {
                 Text("Its remote branches, and the local branches that follow them, move to the new name.")
             }
         }
@@ -481,10 +481,10 @@ struct RemoveRemoteSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "Remove Remote", confirmTitle: "Remove", isDestructive: true, confirm: remove) {
-            Section {
+            SheetSection {
                 LabeledContent("Remote", value: remote.name)
                 LabeledContent("URL", value: remote.url ?? "None")
-            } footer: {
+            } note: {
                 Text(Self.consequences(of: remote))
             }
         }
@@ -515,10 +515,10 @@ struct DeleteRemoteBranchSheet: View {
             title: "Delete Remote Branch", confirmTitle: "Delete", isDestructive: true,
             canConfirm: !model.isTransferring, confirm: delete
         ) {
-            Section {
+            SheetSection {
                 LabeledContent("Branch", value: parts.branch)
                 LabeledContent("On", value: parts.remote)
-            } footer: {
+            } note: {
                 Text("Deletes “\(parts.branch)” on “\(parts.remote)” for everyone who uses it. Commits that "
                      + "only it holds there are lost unless someone still has them. "
                      + "Local branches here are kept.")
@@ -552,11 +552,11 @@ struct RenameRemoteBranchSheet: View {
             title: "Rename Remote Branch", confirmTitle: "Rename", isDestructive: true,
             canConfirm: canRename, confirm: rename
         ) {
-            Section {
+            SheetSection {
                 TextField("Name", text: $name)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
-            } footer: {
+            } note: {
                 Text("Pushes the branch to “\(parts.remote)” under the new name, then deletes "
                      + "“\(parts.branch)” there. Anyone else using the old name has to switch to the new one. "
                      + "Local branches that follow it here are switched for you.")
@@ -595,14 +595,14 @@ struct DeleteRemoteTagSheet: View {
             title: "Delete Tag on Remote", confirmTitle: "Delete", isDestructive: true,
             canConfirm: !remote.isEmpty && !model.isTransferring, confirm: delete
         ) {
-            Section {
+            SheetSection {
                 LabeledContent("Tag", value: RepositoryModel.displayName(ofReference: tag))
                 Picker("Remote", selection: $remote) {
                     ForEach(model.remoteNames, id: \.self) { name in
                         Text(name).tag(name)
                     }
                 }
-            } footer: {
+            } note: {
                 Text("Deletes the tag on “\(remote)” for everyone who uses it. The tag here is kept, "
                      + "and so are its commits.")
             }

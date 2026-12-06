@@ -19,13 +19,13 @@ struct TrackRemoteBranchSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "Track Remote Branch", confirmTitle: "Create", canConfirm: canCreate, confirm: create) {
-            Section {
+            SheetSection {
                 LabeledContent("Remote Branch", value: RepositoryModel.displayName(ofReference: remoteBranch))
                 TextField("Local Name", text: $name)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
                 Toggle("Check Out", isOn: $checksOut)
-            } footer: {
+            } note: {
                 Text(footer)
             }
         }

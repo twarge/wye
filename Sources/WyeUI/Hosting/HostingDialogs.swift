@@ -89,8 +89,7 @@ struct RemoteAccountSheet: View {
         let fallback = AccountStore.shared.defaultAccount(forHost: host)
         SheetStack("Account") {
             Form {
-                SheetTitleSection()
-                Section {
+                SheetSection {
                     Picker("Account", selection: $choice) {
                         Text("Default" + (fallback.map { " (\($0.login))" } ?? "")).tag(UUID?.none)
                         ForEach(accounts) { account in
@@ -99,14 +98,16 @@ struct RemoteAccountSheet: View {
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
+                    // The choices are not labels for controls: no colons after them.
+                    .labeledContentStyle(.automatic)
                     Button("Add Account…", systemImage: "plus") { isAdding = true }
                 } header: {
                     Text("“\(remote)” on \(host)")
-                } footer: {
+                } note: {
                     Text("The account git uses over HTTPS for this repository, and the one its pull requests are read and written with.")
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
@@ -120,7 +121,7 @@ struct RemoteAccountSheet: View {
                 }
             }
         }
-        .sheetMinimumSize(width: 380, height: 300)
+        .sheetMinimumSize(width: 380)
         .onAppear {
             choice = hosted.flatMap { AccountStore.shared.chosenAccountID(for: $0) }
         }

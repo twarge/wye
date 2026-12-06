@@ -12,7 +12,7 @@ struct AddSubmoduleSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "Add Submodule", confirmTitle: "Add", canConfirm: canAdd, confirm: add) {
-            Section {
+            SheetSection {
                 TextField("URL", text: $url, prompt: Text("https://example.com/owner/library.git or ../library.git"))
                     .textContentType(.URL)
                     .autocorrectionDisabled()
@@ -24,7 +24,7 @@ struct AddSubmoduleSheet: View {
                 TextField("Branch", text: $branch, prompt: Text("The remote’s default"))
                     .autocorrectionDisabled()
                     .noAutocapitalization()
-            } footer: {
+            } note: {
                 Text("Wye clones it into the path, then stages .gitmodules and the submodule for you to commit. "
                      + "A URL starting with ../ is relative to this repository’s remote.")
             }
@@ -55,7 +55,7 @@ struct CheckOutSubmoduleSheet: View {
             title: "Check Out Revision", confirmTitle: "Check Out",
             canConfirm: !revision.trimmingCharacters(in: .whitespaces).isEmpty, confirm: checkOut
         ) {
-            Section {
+            SheetSection {
                 LabeledContent("Submodule", value: model.submodule(named: name)?.path ?? name)
                 TextField("Revision", text: $revision, prompt: Text("A branch, tag or commit"))
                     .font(.code)
@@ -71,7 +71,7 @@ struct CheckOutSubmoduleSheet: View {
                         }
                     }
                 }
-            } footer: {
+            } note: {
                 Text("A local branch is checked out as itself; anything else leaves the submodule’s HEAD detached. "
                      + "This repository then shows the submodule as changed: stage it to record the new commit.")
             }
@@ -106,11 +106,11 @@ struct MoveSubmoduleSheet: View {
             title: "Move Submodule", confirmTitle: "Move",
             canConfirm: !path.trimmingCharacters(in: .whitespaces).isEmpty && path != old, confirm: move
         ) {
-            Section {
+            SheetSection {
                 TextField("Path", text: $path)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
-            } footer: {
+            } note: {
                 Text("Moves the submodule’s folder and stages the change to .gitmodules and to the submodule’s entry. "
                      + "Its name, “\(name)”, stays.")
             }
@@ -136,12 +136,12 @@ struct ChangeSubmoduleURLSheet: View {
             title: "Change Submodule URL", confirmTitle: "Change",
             canConfirm: !url.trimmingCharacters(in: .whitespaces).isEmpty, confirm: change
         ) {
-            Section {
+            SheetSection {
                 TextField("URL", text: $url)
                     .textContentType(.URL)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
-            } footer: {
+            } note: {
                 Text("Changes the URL in .gitmodules, staged, and in this repository’s configuration and the submodule’s remote.")
             }
         }
@@ -164,9 +164,9 @@ struct RemoveSubmoduleSheet: View {
     var body: some View {
         let submodule = model.submodule(named: name)
         BranchingSheetForm(title: "Remove Submodule", confirmTitle: "Remove", isDestructive: true, confirm: remove) {
-            Section {
+            SheetSection {
                 LabeledContent("Submodule", value: submodule?.path ?? name)
-            } footer: {
+            } note: {
                 Text(explanation(submodule))
             }
         }

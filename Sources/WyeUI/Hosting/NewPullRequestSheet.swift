@@ -29,8 +29,7 @@ struct NewPullRequestSheet: View {
         let source = PullRequestSource.of(headBranch, in: model)
         SheetStack("New \(target?.kind.pullRequestTerm ?? "Pull Request")") {
             Form {
-                SheetTitleSection()
-                Section {
+                SheetSection {
                     if model.hostingTargets.count > 1 {
                         Picker("Into", selection: $targetRemote) {
                             ForEach(model.hostingTargets) { target in
@@ -46,23 +45,24 @@ struct NewPullRequestSheet: View {
                             Text(branch.name).tag(branch.id)
                         }
                     }
-                } footer: {
+                } note: {
                     if let reason = source.problem {
                         Text(reason).foregroundStyle(.orange)
                     } else if let source = source.branch {
                         Text("From \(source.remote)/\(source.name)" + (source.isAhead ? ". Push the branch first: it has commits the remote lacks." : "."))
                     }
                 }
-                Section {
+                SheetSection {
                     TextField("Title", text: Binding { title.text } set: { title.edit($0) })
                     TextEditor(text: Binding { bodyText.text } set: { bodyText.edit($0) })
                         .frame(minHeight: 120)
                         .font(.body)
                         .accessibilityLabel("Description")
+                        .sheetTextEditorStyle()
                     if case .ready(_, _, let service) = availability, service.capabilities.supportsDrafts {
                         Toggle("Draft", isOn: $isDraft)
                     }
-                } footer: {
+                } note: {
                     Text("The description is Markdown. Wye wrote these from the branch’s commits.")
                 }
                 if let message = availability.message {
@@ -74,7 +74,7 @@ struct NewPullRequestSheet: View {
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .disabled(isCreating)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

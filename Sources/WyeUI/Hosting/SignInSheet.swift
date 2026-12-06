@@ -27,8 +27,7 @@ struct SignInSheet: View {
     var body: some View {
         SheetStack("Add Account") {
             Form {
-                SheetTitleSection()
-                Section {
+                SheetSection {
                     Picker("Service", selection: $kind) {
                         ForEach(HostingKind.allCases) { kind in
                             Text(kind.title).tag(kind)
@@ -40,7 +39,7 @@ struct SignInSheet: View {
                             .autocorrectionDisabled()
                             .noAutocapitalization()
                     }
-                } footer: {
+                } note: {
                     if kind.isSelfHostable {
                         Text(hostFooter)
                     }
@@ -69,7 +68,7 @@ struct SignInSheet: View {
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .disabled(isWorking && device == nil)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -86,7 +85,7 @@ struct SignInSheet: View {
                 }
             }
         }
-        .sheetMinimumSize(width: 440, height: 380)
+        .sheetMinimumSize(width: 440)
         .onAppear {
             kind = initialKind
             hostText = initialHost ?? ""
@@ -105,7 +104,7 @@ struct SignInSheet: View {
     // MARK: Sections
 
     private var tokenSection: some View {
-        Section {
+        SheetSection {
             if kind == .bitbucket {
                 TextField("Atlassian Account Email", text: $email)
                     .textContentType(.emailAddress)
@@ -115,17 +114,25 @@ struct SignInSheet: View {
             SecureField(kind == .bitbucket ? "API Token" : "Personal Access Token", text: $token)
                 .textContentType(.password)
             if let host = parsedHost, let page = HostingEndpoints.newTokenPage(kind: kind, host: host.host, scheme: host.scheme) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Button("Make a Token on \(kind == .bitbucket ? "Atlassian" : host.host)…", systemImage: "safari") {
-                        openURL(page)
+                let button = Button("Make a Token on \(kind == .bitbucket ? "Atlassian" : host.host)…", systemImage: "safari") {
+                    openURL(page)
+                }
+                let rest = Text("and paste the token above.").foregroundStyle(.secondary)
+                // On one line where there is room for the button's whole title.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        button.fixedSize()
+                        rest.fixedSize()
                     }
-                    Text("and paste the token above.")
-                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        button
+                        rest
+                    }
                 }
             }
         } header: {
             Text("Token")
-        } footer: {
+        } note: {
             Text(HostingEndpoints.tokenScopes(kind: kind)
                  + " Wye keeps the token in the Keychain and uses it for the service and for git over HTTPS.")
         }
@@ -133,7 +140,7 @@ struct SignInSheet: View {
 
     @ViewBuilder
     private var deviceSection: some View {
-        Section {
+        SheetSection {
             if let device {
                 LabeledContent("Code") {
                     HStack {
@@ -163,7 +170,7 @@ struct SignInSheet: View {
             }
         } header: {
             Text("Browser")
-        } footer: {
+        } note: {
             Text("Wye shows a code; enter it on \(parsedHost?.host ?? kind.defaultHost) in the browser to let Wye in. "
                  + "Wye asks for access to repositories and pull requests.")
         }

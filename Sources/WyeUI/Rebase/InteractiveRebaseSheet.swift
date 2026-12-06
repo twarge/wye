@@ -274,14 +274,14 @@ struct MessageEditorSheet: View {
     var body: some View {
         SheetStack(title) {
             Form {
-                SheetTitleSection()
                 Section {
                     TextEditor(text: $text)
                         .font(.body)
                         .frame(minHeight: 160)
+                        .sheetTextEditorStyle()
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }

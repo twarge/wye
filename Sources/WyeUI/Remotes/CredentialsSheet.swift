@@ -20,8 +20,7 @@ struct CredentialsSheet: View {
     var body: some View {
         SheetStack("Sign In") {
             Form {
-                SheetTitleSection()
-                Section {
+                SheetSection {
                     TextField("Username", text: $username)
                         .textContentType(.username)
                         .autocorrectionDisabled()
@@ -30,18 +29,18 @@ struct CredentialsSheet: View {
                         .textContentType(.password)
                 } header: {
                     Text(prompt.host)
-                } footer: {
+                } note: {
                     Text(explanation)
                 }
-                Section {
+                SheetSection {
                     Toggle("Save in Keychain", isOn: $savesInKeychain)
-                } footer: {
+                } note: {
                     Text(savesInKeychain
                          ? "Wye uses it for every repository on \(prompt.host). Remove it in Settings."
                          : "Wye forgets it when it quits.")
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { broker.decline() }

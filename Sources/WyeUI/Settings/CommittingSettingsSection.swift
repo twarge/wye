@@ -59,7 +59,6 @@ private struct TemplateEditor: View {
     var body: some View {
         SheetStack("Template") {
             Form {
-                SheetTitleSection()
                 TextField("Name", text: $template.name)
                 Section("Message") {
                     TextEditor(text: $template.text)

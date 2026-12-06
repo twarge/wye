@@ -68,8 +68,7 @@ struct SetupSheet: View {
     var body: some View {
         SheetStack("Welcome to Wye") {
             Form {
-                SheetTitleSection()
-                Section {
+                SheetSection {
                     TextField("Full Name", text: $profile.name)
                         .textContentType(.name)
                     TextField("Email", text: $profile.email)
@@ -77,18 +76,18 @@ struct SetupSheet: View {
                         .autocorrectionDisabled()
                         .noAutocapitalization()
                     NoticeRow(notice: $error)
-                } footer: {
+                } note: {
                     Text("Your commits are made as this name and email. More identities can be added in Settings.")
                 }
                 if Platform.clonesIntoChosenFolder {
-                    Section {
+                    SheetSection {
                         CloneLocationSettingsRow()
-                    } footer: {
+                    } note: {
                         Text("The folder repositories you clone or create go into, unless you choose another.")
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Not Now", role: .cancel) { dismiss() }
@@ -99,7 +98,7 @@ struct SetupSheet: View {
                 }
             }
         }
-        .sheetMinimumSize(width: 440, height: 340)
+        .sheetMinimumSize(width: 440)
         .onAppear {
             if profile.name.isEmpty { profile.name = Setup.suggestedName }
         }

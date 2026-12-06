@@ -24,8 +24,7 @@ struct CloneSheet: View {
     var body: some View {
         SheetStack("Clone Repository") {
             Form {
-                SheetTitleSection()
-                Section {
+                SheetSection {
                     TextField("URL", text: $url, prompt: Text("https://example.com/owner/project.git or git@example.com:owner/project.git"))
                         .textContentType(.URL)
                         .autocorrectionDisabled()
@@ -35,7 +34,7 @@ struct CloneSheet: View {
                         .autocorrectionDisabled()
                         .noAutocapitalization()
                     Button("Clone from Account…", systemImage: "person.crop.circle") { isBrowsingAccounts = true }
-                } footer: {
+                } note: {
                     Text("An HTTPS or SSH address. Wye asks for an access token or an SSH key if the host wants one.")
                 }
                 .disabled(activity != nil)
@@ -55,7 +54,7 @@ struct CloneSheet: View {
                     }
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) {

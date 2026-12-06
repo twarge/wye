@@ -399,7 +399,7 @@ extension View {
     /// minimum wider than an iPhone would push the content off it.
     func sheetMinimumSize(width: CGFloat? = nil, height: CGFloat? = nil) -> some View {
         #if os(macOS)
-        frame(minWidth: width, minHeight: height)
+        frame(minWidth: width.map { max($0, 480) }, minHeight: height)
         #else
         self
         #endif

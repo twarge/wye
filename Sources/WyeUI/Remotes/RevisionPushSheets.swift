@@ -29,7 +29,7 @@ struct PushRevisionSheet: View {
             canConfirm: canPush,
             confirm: push
         ) {
-            Section {
+            SheetSection {
                 LabeledContent("Commit") {
                     Text(commit.abbreviated())
                         .font(.code)
@@ -42,7 +42,7 @@ struct PushRevisionSheet: View {
                 TextField("Remote Branch", text: $branch)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
-            } footer: {
+            } note: {
                 Text(footer)
             }
         }
@@ -97,10 +97,10 @@ struct ForcePushBranchSheet: View {
             title: "Force Push", confirmTitle: "Force Push", isDestructive: true,
             canConfirm: upstream != nil && !model.isTransferring, confirm: push
         ) {
-            Section {
+            SheetSection {
                 LabeledContent("Branch", value: name)
                 LabeledContent("To", value: upstream?.name ?? "No upstream")
-            } footer: {
+            } note: {
                 if let upstream {
                     Text("Commits on \(upstream.name) that are not on “\(name)” will be lost there. "
                          + "Wye refuses if \(upstream.name) changed since the last fetch, so work you have not "

@@ -63,9 +63,9 @@ struct DeleteBranchSheet: View {
             canConfirm: canDelete,
             confirm: delete
         ) {
-            Section {
+            SheetSection {
                 LabeledContent("Branch", value: name)
-            } footer: {
+            } note: {
                 Text(explanation)
             }
             if let tracked {
@@ -84,7 +84,7 @@ struct DeleteBranchSheet: View {
                 }
             }
             if let holder {
-                Section {
+                SheetSection {
                     Toggle("Also Remove Worktree “\(holder.displayName)”", isOn: $removesWorktree)
                         .disabled(holderObstacle != nil)
                     if removesWorktree {
@@ -96,7 +96,7 @@ struct DeleteBranchSheet: View {
                                 .foregroundStyle(.orange)
                         }
                     }
-                } footer: {
+                } note: {
                     if !removesWorktree {
                         Text(worktreeExplanation(holder))
                     }
@@ -214,9 +214,9 @@ struct DeleteTagSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "Delete Tag", confirmTitle: "Delete", isDestructive: true, confirm: delete) {
-            Section {
+            SheetSection {
                 LabeledContent("Tag", value: RepositoryModel.displayName(ofReference: tag))
-            } footer: {
+            } note: {
                 Text("The tag is removed from this repository, along with its message if it has one. "
                     + "Commits stay where they are. A remote that has the tag keeps it.")
             }
@@ -243,34 +243,34 @@ struct NewTagSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "New Tag", confirmTitle: "Create", canConfirm: canCreate, confirm: create) {
-            Section {
+            SheetSection {
                 TextField("Name", text: $name)
                     .autocorrectionDisabled()
                 LabeledContent("Commit") {
                     Text(commit.abbreviated())
                         .font(.code)
                 }
-            } footer: {
+            } note: {
                 if exists {
                     Text("A tag named “\(trimmedName)” already exists.")
                 }
             }
-            Section {
+            SheetSection {
                 Toggle("Annotated", isOn: $isAnnotated)
                 if isAnnotated {
                     TextField("Message", text: $message, axis: .vertical)
                         .lineLimit(3...8)
                 }
-            } footer: {
+            } note: {
                 Text(isAnnotated
                     ? "An annotated tag records who made it, when, and a message."
                     : "A lightweight tag is only a name for the commit.")
             }
             let remotes = model.remoteNames
             if let pushTitle = RepositoryModel.newTagPushTitle(remotes: remotes) {
-                Section {
+                SheetSection {
                     Toggle(pushTitle, isOn: $pushes)
-                } footer: {
+                } note: {
                     if remotes.count == 1 {
                         Text("Once made, the tag is pushed to \(remotes[0]). Undo deletes it here but not on \(remotes[0]).")
                     } else {
@@ -321,19 +321,19 @@ struct ResetSheet: View {
             isDestructive: mode == .hard,
             confirm: reset
         ) {
-            Section {
+            SheetSection {
                 LabeledContent("Branch", value: model.headBranchName ?? "Detached HEAD")
                 LabeledContent("To") {
                     Text(commit.abbreviated())
                         .font(.code)
                 }
-            } footer: {
+            } note: {
                 if let leaving, leaving > 0 {
                     Text("\(leaving) \(leaving == 1 ? "commit leaves" : "commits leave") the branch. "
                         + "\(leaving == 1 ? "It stays" : "They stay") in the reflog for a while.")
                 }
             }
-            Section {
+            SheetSection {
                 Picker("Mode", selection: $mode) {
                     ForEach(ResetMode.allCases, id: \.self) { mode in
                         Text(mode.title).tag(mode)
@@ -341,7 +341,9 @@ struct ResetSheet: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
-            } footer: {
+                // The choices are not labels for controls: no colons after them.
+                .labeledContentStyle(.automatic)
+            } note: {
                 Text(mode.explanation)
             }
             if mode == .hard, !discarded.isEmpty {

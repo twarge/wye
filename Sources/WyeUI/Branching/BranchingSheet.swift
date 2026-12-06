@@ -108,10 +108,9 @@ struct BranchingSheetForm<Content: View>: View {
 
     private var form: some View {
         Form {
-            SheetTitleSection()
             content
         }
-        .groupedFormStyle()
+        .sheetFormStyle()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel", role: .cancel) { dismiss() }

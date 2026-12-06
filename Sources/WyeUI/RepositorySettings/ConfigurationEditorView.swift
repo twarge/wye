@@ -141,7 +141,6 @@ private struct EntryEditor: View {
     var body: some View {
         SheetStack(isNew ? "New Entry" : "Edit Entry") {
             Form {
-                SheetTitleSection()
                 Section {
                     TextField("Key", text: $name, prompt: Text("section.name"))
                         .font(.code)

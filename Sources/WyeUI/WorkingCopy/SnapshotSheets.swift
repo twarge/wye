@@ -12,9 +12,9 @@ struct SnapshotSheet: View {
             title: "Create Snapshot", confirmTitle: "Create",
             canConfirm: !model.workingCopy.entries.isEmpty, confirm: save
         ) {
-            Section {
+            SheetSection {
                 TextField("Name", text: $message, prompt: Text("Optional"))
-            } footer: {
+            } note: {
                 Text("Saves every local change, untracked files too, as a stash and leaves the files as they are, "
                      + "staged changes staged. Apply the snapshot from Stashes to get this state back. "
                      + "Without a name, it is named with the date and time.")
@@ -38,12 +38,12 @@ struct StashBranchSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "New Branch from Stash", confirmTitle: "Create", canConfirm: canCreate, confirm: create) {
-            Section {
+            SheetSection {
                 LabeledContent("Stash", value: stash.title)
                 TextField("Name", text: $name)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
-            } footer: {
+            } note: {
                 Text(exists
                      ? "A branch named “\(trimmed)” already exists."
                      : "Makes the branch at the commit the stash was made on, checks it out and applies the stash "

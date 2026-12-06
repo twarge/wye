@@ -70,7 +70,6 @@ struct CloneFromAccountSheet: View {
     private var list: some View {
         VStack(spacing: 0) {
             Form {
-                SheetTitleSection()
                 Picker("Account", selection: Binding { account?.id } set: { accountID = $0 }) {
                     ForEach(accounts) { account in
                         Text(account.title).tag(UUID?.some(account.id))
@@ -90,7 +89,7 @@ struct CloneFromAccountSheet: View {
                 TextField("Search", text: $query, prompt: Text("Name"))
                 #endif
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .fixedSize(horizontal: false, vertical: true)
             List(selection: $selection) {
                 ForEach(items) { repository in

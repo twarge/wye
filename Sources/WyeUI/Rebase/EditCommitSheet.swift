@@ -23,13 +23,13 @@ struct EditCommitSheet: View {
     var body: some View {
         SheetStack(request.part == .message ? "Edit Message" : "Edit Author") {
             Form {
-                SheetTitleSection()
                 switch request.part {
                 case .message:
                     Section {
                         TextEditor(text: $message)
                             .font(.body)
                             .frame(minHeight: 140)
+                            .sheetTextEditorStyle()
                     }
                 case .author:
                     Section {
@@ -43,12 +43,12 @@ struct EditCommitSheet: View {
                         }
                     }
                 }
-                Section {
-                } footer: {
+                SheetSection {
+                } note: {
                     Text(explanation)
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .disabled(!isLoaded)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

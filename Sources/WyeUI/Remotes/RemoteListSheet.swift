@@ -116,7 +116,6 @@ struct RemoteEditor: View {
     var body: some View {
         SheetStack(isNew ? "New Remote" : "Edit Remote") {
             Form {
-                SheetTitleSection()
                 TextField("Name", text: $name)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
@@ -124,16 +123,16 @@ struct RemoteEditor: View {
                     .textContentType(.URL)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
-                Section {
+                SheetSection {
                     TextField("Push URL", text: $pushURL, prompt: Text("Same as the URL"))
                         .textContentType(.URL)
                         .autocorrectionDisabled()
                         .noAutocapitalization()
-                } footer: {
+                } note: {
                     Text("Only when pushes go somewhere other than fetches, such as your own copy of the project.")
                 }
             }
-            .groupedFormStyle()
+            .sheetFormStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }

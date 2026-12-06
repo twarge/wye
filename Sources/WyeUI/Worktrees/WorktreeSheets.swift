@@ -33,7 +33,7 @@ struct AddWorktreeSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "Add Worktree", confirmTitle: "Add", canConfirm: target != nil && location != nil, confirm: add) {
-            Section {
+            SheetSection {
                 Picker("Check Out", selection: $kind) {
                     ForEach(Kind.allCases) { Text($0.title).tag($0) }
                 }
@@ -49,17 +49,19 @@ struct AddWorktreeSheet: View {
                     TextField("Branch Name", text: $newBranch)
                         .autocorrectionDisabled()
                         .noAutocapitalization()
-                    LabeledContent("Starts At", value: startingPoint?.abbreviated() ?? "Nothing to start from")
-                        .font(.code)
+                    LabeledContent("Starts At") {
+                        Text(startingPoint?.abbreviated() ?? "Nothing to start from").font(.code)
+                    }
                 case .detached:
-                    LabeledContent("Commit", value: startingPoint?.abbreviated() ?? "None")
-                        .font(.code)
+                    LabeledContent("Commit") {
+                        Text(startingPoint?.abbreviated() ?? "None").font(.code)
+                    }
                 }
-            } footer: {
+            } note: {
                 Text("A branch can be checked out in one worktree at a time. Branches checked out elsewhere are not listed.")
             }
 
-            Section {
+            SheetSection {
                 TextField("Folder Name", text: Binding { folderName.text } set: { folderName.edit($0) })
                     .autocorrectionDisabled()
                     .noAutocapitalization()
@@ -75,7 +77,7 @@ struct AddWorktreeSheet: View {
                     LabeledContent("Location", value: library.newRepositoryFolderTitle)
                 }
                 Toggle("Open After Adding", isOn: $opensAfterwards)
-            } footer: {
+            } note: {
                 Text("Wye makes a new folder of that name in the location, and checks the worktree out there.")
             }
         }
@@ -165,9 +167,9 @@ struct LockWorktreeSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "Lock Worktree", confirmTitle: "Lock", confirm: lock) {
-            Section {
+            SheetSection {
                 TextField("Reason", text: $reason, prompt: Text("Optional, such as “On an external disk”"))
-            } footer: {
+            } note: {
                 Text("A locked worktree is not pruned while its folder is away, and cannot be moved or removed until unlocked.")
             }
         }
@@ -192,7 +194,7 @@ struct MoveWorktreeSheet: View {
 
     var body: some View {
         BranchingSheetForm(title: "Move Worktree", confirmTitle: "Move", canConfirm: destinationParent != nil, confirm: move) {
-            Section {
+            SheetSection {
                 TextField("Folder Name", text: $folderName)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
@@ -207,7 +209,7 @@ struct MoveWorktreeSheet: View {
                 } else {
                     LabeledContent("Location", value: library.newRepositoryFolderTitle)
                 }
-            } footer: {
+            } note: {
                 Text("The worktree’s folder moves there, and the repository is told where it went.")
             }
         }
@@ -258,19 +260,19 @@ struct RemoveWorktreeSheet: View {
             title: "Remove Worktree", confirmTitle: losesSomething ? "Remove Anyway" : "Remove",
             isDestructive: true, canConfirm: !isCounting && !(deletesBranch && unmerged == nil), confirm: remove
         ) {
-            Section {
+            SheetSection {
                 LabeledContent("Worktree", value: worktree?.displayName ?? name)
                 if let worktree {
                     LabeledContent("Path", value: worktree.path)
                     LabeledContent("Checked Out", value: worktree.headSummary)
                 }
-            } footer: {
+            } note: {
                 Text(explanation)
             }
             if let branch {
-                Section {
+                SheetSection {
                     Toggle("Also Delete Branch “\(branch.name)”", isOn: $deletesBranch)
-                } footer: {
+                } note: {
                     Text(branchExplanation(branch))
                 }
             }
