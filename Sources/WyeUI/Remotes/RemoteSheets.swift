@@ -258,11 +258,8 @@ struct PushSheet: View {
     var model: RepositoryModel
 
     @State private var branch: String
-    @State private var remote = ""
-    @State private var remoteBranch = ""
-    /// Whether the branch is made to track where it goes, when it does
-    /// not already.
-    @State private var setUpstream = false
+    /// The remote and the branch on it that the push goes to.
+    @State private var target: PushTarget
     @State private var pushesTags: Bool
     @State private var force = false
 
@@ -270,11 +267,8 @@ struct PushSheet: View {
         self.model = model
         _pushesTags = State(initialValue: model.pushesAllTags)
         let branch = branch ?? model.snapshot?.head.branchName ?? model.snapshot?.branches.first?.id ?? ""
-        let remote = model.pushRemote(for: branch) ?? ""
         _branch = State(initialValue: branch)
-        _remote = State(initialValue: remote)
-        _remoteBranch = State(initialValue: model.pushDestination(for: branch, on: remote))
-        _setUpstream = State(initialValue: model.snapshot?.branches.first { $0.id == branch }?.upstream == nil)
+        _target = State(initialValue: model.defaultPushTarget(for: branch))
     }
 
     var body: some View {
@@ -289,29 +283,26 @@ struct PushSheet: View {
                     }
                 }
                 .onChange(of: branch) { _, branch in
-                    if let tracked = model.pushRemote(for: branch) { remote = tracked }
-                    remoteBranch = model.pushDestination(for: branch, on: remote)
-                    setUpstream = model.snapshot?.branches.first { $0.id == branch }?.upstream == nil
+                    target = model.defaultPushTarget(for: branch)
                 }
-                Picker("Remote", selection: $remote) {
-                    ForEach(model.remoteNames, id: \.self) { name in
-                        Text(name).tag(name)
+                let choices = PushTarget.choices(
+                    default: model.defaultPushTarget(for: branch),
+                    branch: RepositoryModel.displayName(ofReference: branch), remotes: model.snapshot?.remotes ?? []
+                )
+                if choices.isEmpty {
+                    LabeledContent("To", value: "No Remotes")
+                } else {
+                    Picker("To", selection: $target) {
+                        ForEach(choices) { choice in
+                            Label(choice.title, systemImage: "arrow.triangle.branch").tag(choice.target)
+                            if choice.isDefault, choices.count > 1 { Divider() }
+                        }
                     }
                 }
-                .onChange(of: remote) { _, remote in
-                    remoteBranch = model.pushDestination(for: branch, on: remote)
-                }
-                TextField("To", text: $remoteBranch, prompt: Text("Remote Branch"))
-                    .autocorrectionDisabled()
-                    .noAutocapitalization()
             } footer: {
                 Text(summary)
             }
             Section {
-                // Ticked, and not to be changed, where the branch already
-                // tracks the one it is going to: a push does not undo that.
-                Toggle("Track the Remote Branch", isOn: Binding { isTracked || setUpstream } set: { setUpstream = $0 })
-                    .disabled(isTracked)
                 Toggle("Push All Tags", isOn: $pushesTags)
                 Toggle("Force Push", isOn: $force)
             } footer: {
@@ -323,7 +314,9 @@ struct PushSheet: View {
         }
     }
 
-    private var trimmedName: String { remoteBranch.trimmingCharacters(in: .whitespaces) }
+    private var remote: String { target.remote }
+
+    private var trimmedName: String { target.branch }
 
     private var destination: String {
         remote.isEmpty || trimmedName.isEmpty ? "the remote" : "“\(remote)/\(trimmedName)”"
@@ -351,9 +344,6 @@ struct PushSheet: View {
         return upstream
     }
 
-    /// Whether the branch already tracks the one it is being pushed to.
-    private var isTracked: Bool { upstreamAtDestination != nil }
-
     /// How many commits the push sends, when the destination is the
     /// branch's own upstream, which is what the count is kept for.
     private var aheadOfDestination: Int? { upstreamAtDestination?.ahead }
@@ -363,13 +353,63 @@ struct PushSheet: View {
     }
 
     private func push() {
-        let (branch, remote, name, setUpstream, pushesTags, force) =
-            (branch, remote, trimmedName, setUpstream && !isTracked, pushesTags, force)
+        // A branch that tracks nothing yet tracks where it is pushed.
+        let setUpstream = model.snapshot?.branches.first { $0.id == branch }?.upstream == nil
+        let (branch, remote, name, pushesTags, force) = (branch, remote, trimmedName, pushesTags, force)
         Task {
             await model.push(
                 branch: branch, to: remote, as: name, setUpstream: setUpstream, includingTags: pushesTags, force: force
             )
         }
+    }
+}
+
+/// Where a push goes: a remote and a branch on it.
+struct PushTarget: Hashable {
+    var remote: String
+    var branch: String
+
+    /// One line of the Push sheet's To menu.
+    struct Choice: Identifiable, Hashable {
+        var target: PushTarget
+        var title: String
+        /// Where the branch goes unless another is picked: the first line.
+        var isDefault = false
+
+        var id: PushTarget { target }
+    }
+
+    /// What the To menu offers: the default first, then for each remote a
+    /// new branch of the local one's name where it has none, and the
+    /// branches it has. Nothing without a remote.
+    ///
+    /// - Parameter branch: The local branch's name, as shown.
+    static func choices(default standard: PushTarget, branch: String, remotes: [Remote]) -> [Choice] {
+        guard !standard.remote.isEmpty else { return [] }
+        var choices = [Choice(target: standard, title: "default (\(standard.remote)/\(standard.branch))", isDefault: true)]
+        for remote in remotes {
+            let prefix = "refs/remotes/\(remote.name)/"
+            let names = remote.branches.compactMap { $0.id.hasPrefix(prefix) ? String($0.id.dropFirst(prefix.count)) : nil }
+                .filter { $0 != "HEAD" }
+            var targets = names.map { Choice(target: PushTarget(remote: remote.name, branch: $0), title: "\(remote.name)/\($0)") }
+            if !branch.isEmpty, !names.contains(branch) {
+                targets.insert(Choice(
+                    target: PushTarget(remote: remote.name, branch: branch), title: "\(remote.name)/\(branch) (new branch)"
+                ), at: 0)
+            }
+            choices += targets.filter { $0.target != standard }
+        }
+        return choices
+    }
+}
+
+extension RepositoryModel {
+    /// Where a local branch is pushed unless the user picks elsewhere: its
+    /// upstream, otherwise a branch of its own name on the usual remote.
+    /// The remote is empty when the repository has none.
+    func defaultPushTarget(for branch: String) -> PushTarget {
+        let remote = pushRemote(for: branch) ?? ""
+        return PushTarget(remote: remote, branch: pushDestination(for: branch, on: remote))
     }
 }
 

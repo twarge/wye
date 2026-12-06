@@ -14,6 +14,29 @@ import Testing
         #expect(notice.message == RemoteError.nonFastForward(branch: "main").localizedDescription)
     }
 
+    @Test func thePushSheetOffersWhereToPush() throws {
+        let id = try #require(OID(hex: String(repeating: "a", count: 40)))
+        func remote(_ name: String, _ branches: [String]) -> Remote {
+            Remote(name: name, url: nil, branches: branches.map {
+                Branch(id: "refs/remotes/\(name)/\($0)", name: "\(name)/\($0)", target: id, isRemote: true)
+            })
+        }
+        let remotes = [remote("origin", ["HEAD", "main", "topic"]), remote("fork", ["main"])]
+        let choices = PushTarget.choices(
+            default: PushTarget(remote: "origin", branch: "topic"), branch: "topic", remotes: remotes
+        )
+        #expect(choices.map(\.title) == [
+            "default (origin/topic)", "origin/main", "fork/topic (new branch)", "fork/main"
+        ])
+        #expect(choices.map(\.isDefault) == [true, false, false, false])
+        #expect(choices[2].target == PushTarget(remote: "fork", branch: "topic"))
+        // A branch the remote does not have yet is the default once only.
+        #expect(PushTarget.choices(
+            default: PushTarget(remote: "origin", branch: "new"), branch: "new", remotes: [remote("origin", ["main"])]
+        ).map(\.title) == ["default (origin/new)", "origin/main"])
+        #expect(PushTarget.choices(default: PushTarget(remote: "", branch: "main"), branch: "main", remotes: []).isEmpty)
+    }
+
     @Test func thePushSheetSaysWhatWillHappen() {
         #expect(PushSheetText.summary(
             branch: "topic", destination: "“origin/topic”", ahead: nil, isNew: true, pushesTags: false, force: false
