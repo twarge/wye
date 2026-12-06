@@ -301,38 +301,59 @@ private struct CommitHeader: View {
     var labels: [RefLabel]
     var showCommit: (OID) -> Void
 
+    /// Whether the committer and the parent and tree hashes show: what is
+    /// seldom looked at, behind the disclosure triangle.
+    @AppStorage("commitDetail.showsMore") private var showsMore = false
+
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 5) {
-                row("Author") { Text(commit.author.nameAndEmail) }
-                row("Author Date") { date(commit.author.date) }
-                row("Committer") { Text(commit.committer.nameAndEmail) }
-                row("Committer Date") { date(commit.committer.date) }
-                if !labels.isEmpty {
-                    row("Refs") {
-                        HStack(spacing: 4) {
-                            ForEach(labels) { RefBadge(label: $0) }
-                        }
-                    }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Button {
+                    withAnimation(Platform.reducesMotion ? nil : .snappy) { showsMore.toggle() }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(showsMore ? .degrees(90) : .zero)
+                        .contentShape(.rect)
                 }
-                row("Commit Hash") { hash(commit.id) }
-                if !commit.parentIDs.isEmpty {
-                    row(commit.parentIDs.count == 1 ? "Parent Hash" : "Parent Hashes") {
-                        VStack(alignment: .leading, spacing: 3) {
-                            ForEach(commit.parentIDs, id: \.self) { parent in
-                                Button {
-                                    showCommit(parent)
-                                } label: {
-                                    hash(parent)
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.tint)
-                                .help("Show this commit")
+                .buttonStyle(.plain)
+                .accessibilityLabel(showsMore ? "Show Less" : "Show More")
+                .help(showsMore ? "Hide the committer and the parent and tree hashes"
+                      : "Show the committer and the parent and tree hashes")
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 5) {
+                    row("Author") { Text(commit.author.nameAndEmail) }
+                    row("Author Date") { date(commit.author.date) }
+                    if !labels.isEmpty {
+                        row("Refs") {
+                            HStack(spacing: 4) {
+                                ForEach(labels) { RefBadge(label: $0) }
                             }
                         }
                     }
+                    row("Commit Hash") { hash(commit.id) }
+                    if showsMore {
+                        row("Committer") { Text(commit.committer.nameAndEmail) }
+                        row("Committer Date") { date(commit.committer.date) }
+                        if !commit.parentIDs.isEmpty {
+                            row(commit.parentIDs.count == 1 ? "Parent Hash" : "Parent Hashes") {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    ForEach(commit.parentIDs, id: \.self) { parent in
+                                        Button {
+                                            showCommit(parent)
+                                        } label: {
+                                            hash(parent)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .foregroundStyle(.tint)
+                                        .help("Show this commit")
+                                    }
+                                }
+                            }
+                        }
+                        row("Tree Hash") { hash(commit.treeID) }
+                    }
                 }
-                row("Tree Hash") { hash(commit.treeID) }
             }
             .font(.callout)
             Spacer(minLength: 0)
