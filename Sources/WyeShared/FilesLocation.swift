@@ -13,14 +13,10 @@ import FileProvider
 /// reads and writes them directly, and the extension only describes them to
 /// the system. There is no second copy.
 public enum FilesLocation {
-    /// Overrides the storage folder; tests point it at a temporary one.
-    nonisolated(unsafe) public static var storageOverride: URL?
-
     /// The folder whose repositories the Files location shows; `nil` where
     /// there is no such location (macOS, where repositories are wherever the
     /// user keeps them).
     public static var storageDirectory: URL? {
-        if let storageOverride { return storageOverride }
         #if os(iOS)
         // In the app group's container, named by the extension's
         // NSExtensionFileProviderDocumentGroup.
@@ -204,7 +200,9 @@ public enum FilesObservedFolders {
     /// Enough for every window of an iPad; older entries go first.
     static let limit = 64
 
-    nonisolated(unsafe) public static var fileURLOverride: URL?
+    /// Overrides the file's location for the task it is bound in; tests
+    /// point it at a temporary file.
+    @TaskLocal public static var fileURLOverride: URL?
 
     static var fileURL: URL {
         fileURLOverride ?? SharedContainer.directory.appending(path: fileName)

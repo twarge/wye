@@ -7,52 +7,46 @@ import Testing
 extension PendingCloneTests {
     @Test func widgetRequestsWaitForTheAppOnce() {
         let folder = FileManager.default.temporaryDirectory.appending(path: "WyeSharedTests-\(UUID().uuidString)")
-        SharedContainer.directoryOverride = folder
-        defer {
-            SharedContainer.directoryOverride = nil
-            try? FileManager.default.removeItem(at: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        SharedContainer.$directoryOverride.withValue(folder) {
+            let id = UUID()
+            #expect(WidgetActions.take().isEmpty)
+            WidgetActions.leave(.fetchAll)
+            WidgetActions.leave(.pull(id))
+            // Asking twice is one request.
+            WidgetActions.leave(.fetchAll)
+            #expect(WidgetActions.take() == [.pull(id), .fetchAll])
+            #expect(WidgetActions.take().isEmpty)
         }
-        let id = UUID()
-        #expect(WidgetActions.take().isEmpty)
-        WidgetActions.leave(.fetchAll)
-        WidgetActions.leave(.pull(id))
-        // Asking twice is one request.
-        WidgetActions.leave(.fetchAll)
-        #expect(WidgetActions.take() == [.pull(id), .fetchAll])
-        #expect(WidgetActions.take().isEmpty)
     }
 
     @Test func widgetRequestsLeftLongAgoAreDropped() {
         let folder = FileManager.default.temporaryDirectory.appending(path: "WyeSharedTests-\(UUID().uuidString)")
-        SharedContainer.directoryOverride = folder
-        defer {
-            SharedContainer.directoryOverride = nil
-            try? FileManager.default.removeItem(at: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        SharedContainer.$directoryOverride.withValue(folder) {
+            let now = Date.now
+            WidgetActions.leave(.fetchAll, now: now.addingTimeInterval(-WidgetActions.lifetime - 60))
+            WidgetActions.leave(.fetch(UUID()), now: now)
+            let taken = WidgetActions.take(now: now)
+            #expect(taken.count == 1)
+            #expect(taken.first != .fetchAll)
         }
-        let now = Date.now
-        WidgetActions.leave(.fetchAll, now: now.addingTimeInterval(-WidgetActions.lifetime - 60))
-        WidgetActions.leave(.fetch(UUID()), now: now)
-        let taken = WidgetActions.take(now: now)
-        #expect(taken.count == 1)
-        #expect(taken.first != .fetchAll)
     }
 
     @Test func finderStatusRoundTripsAndForgetsRemovedRepositories() {
         let folder = FileManager.default.temporaryDirectory.appending(path: "WyeSharedTests-\(UUID().uuidString)")
-        SharedContainer.directoryOverride = folder
-        defer {
-            SharedContainer.directoryOverride = nil
-            try? FileManager.default.removeItem(at: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        SharedContainer.$directoryOverride.withValue(folder) {
+            let kept = FinderRepositoryStatus(id: UUID(), name: "kept", root: "/r/kept/", branch: "main", badges: ["a.txt": .modified])
+            let gone = FinderRepositoryStatus(id: UUID(), name: "gone", root: "/r/gone", branch: nil, badges: [:])
+            FinderStatusStore.save(kept)
+            FinderStatusStore.save(gone)
+            #expect(Set(FinderStatusStore.loadAll()) == [kept, gone])
+            FinderStatusStore.retain([kept.id])
+            #expect(FinderStatusStore.loadAll() == [kept])
+            // A trailing slash on the root is dropped, so paths compare.
+            #expect(kept.root == "/r/kept")
         }
-        let kept = FinderRepositoryStatus(id: UUID(), name: "kept", root: "/r/kept/", branch: "main", badges: ["a.txt": .modified])
-        let gone = FinderRepositoryStatus(id: UUID(), name: "gone", root: "/r/gone", branch: nil, badges: [:])
-        FinderStatusStore.save(kept)
-        FinderStatusStore.save(gone)
-        #expect(Set(FinderStatusStore.loadAll()) == [kept, gone])
-        FinderStatusStore.retain([kept.id])
-        #expect(FinderStatusStore.loadAll() == [kept])
-        // A trailing slash on the root is dropped, so paths compare.
-        #expect(kept.root == "/r/kept")
     }
 }
 

@@ -46,8 +46,9 @@ public enum SharedStatusStore {
     public static var appGroupIdentifier: String { SharedContainer.groupIdentifier }
     static let fileName = "RepositoryStatus.json"
 
-    /// Overrides the file's location; tests point it at a temporary folder.
-    nonisolated(unsafe) public static var fileURLOverride: URL?
+    /// Overrides the file's location for the task it is bound in; tests
+    /// point it at a temporary folder.
+    @TaskLocal public static var fileURLOverride: URL?
 
     public static var fileURL: URL {
         fileURLOverride ?? SharedContainer.directory.appending(path: fileName)

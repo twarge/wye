@@ -212,21 +212,19 @@ import WyeShared
 @Suite(.serialized) struct SharedStatusTests {
     @Test func summariesRoundTripThroughTheStore() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "WyeUITests-\(UUID().uuidString)")
-        defer {
-            SharedStatusStore.fileURLOverride = nil
-            try? FileManager.default.removeItem(at: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        SharedStatusStore.$fileURLOverride.withValue(folder.appending(path: "Status.json")) {
+            #expect(SharedStatusStore.load().isEmpty)
+            // Whole seconds: the file keeps dates to the second.
+            let summaries = [
+                RepositoryStatusSummary(id: UUID(), name: "one", branch: "main", ahead: 2, behind: 0,
+                                        hasUncommittedChanges: true, updated: Date(timeIntervalSince1970: 1_700_000_000)),
+                RepositoryStatusSummary(id: UUID(), name: "two", branch: nil, ahead: 0, behind: 3,
+                                        hasUncommittedChanges: false, updated: Date(timeIntervalSince1970: 1_700_000_100))
+            ]
+            SharedStatusStore.save(summaries)
+            #expect(SharedStatusStore.load() == summaries)
         }
-        SharedStatusStore.fileURLOverride = folder.appending(path: "Status.json")
-        #expect(SharedStatusStore.load().isEmpty)
-        // Whole seconds: the file keeps dates to the second.
-        let summaries = [
-            RepositoryStatusSummary(id: UUID(), name: "one", branch: "main", ahead: 2, behind: 0,
-                                    hasUncommittedChanges: true, updated: Date(timeIntervalSince1970: 1_700_000_000)),
-            RepositoryStatusSummary(id: UUID(), name: "two", branch: nil, ahead: 0, behind: 3,
-                                    hasUncommittedChanges: false, updated: Date(timeIntervalSince1970: 1_700_000_100))
-        ]
-        SharedStatusStore.save(summaries)
-        #expect(SharedStatusStore.load() == summaries)
     }
 
     @Test func theBoardKeepsOnlyListedRepositories() {

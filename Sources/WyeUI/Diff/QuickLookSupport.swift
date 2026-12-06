@@ -77,21 +77,23 @@ enum QuickLookThumbnail {
             representationTypes: .thumbnail
         ))
         let image = await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Unchecked<CGImage?>, Never>) in
+            await withCheckedContinuation { (continuation: CheckedContinuation<CGImage?, Never>) in
                 // A cancelled request still calls back, with an error.
                 QLThumbnailGenerator.shared.generateBestRepresentation(for: request.value) { representation, _ in
-                    continuation.resume(returning: Unchecked(representation?.type == .thumbnail ? representation?.cgImage : nil))
+                    continuation.resume(returning: representation?.type == .thumbnail ? representation?.cgImage : nil)
                 }
             }
         } onCancel: {
             QLThumbnailGenerator.shared.cancel(request.value)
         }
-        return image.value
+        return image
     }
 }
 
-/// A value handed between tasks that is not marked sendable but is only
-/// read once it arrives.
+/// A value handed between tasks that is not marked sendable but is never
+/// changed once made: here, a thumbnail request, which the task and its
+/// cancellation handler both pass to `QLThumbnailGenerator`, whose methods
+/// may be called from any thread.
 struct Unchecked<Value>: @unchecked Sendable {
     var value: Value
 
@@ -376,7 +378,7 @@ struct QuickLookPicture<Fallback: View>: View {
     static var size: CGSize { CGSize(width: 1_400, height: 1_400) }
 
     private enum Picture {
-        case drawn(Unchecked<CGImage>, url: URL, folder: PreviewFolder?)
+        case drawn(CGImage, url: URL, folder: PreviewFolder?)
         case unavailable
     }
 
@@ -384,7 +386,7 @@ struct QuickLookPicture<Fallback: View>: View {
         Group {
             switch picture {
             case .drawn(let image, let url, let folder):
-                Image(decorative: image.value, scale: displayScale)
+                Image(decorative: image, scale: displayScale)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .padding()
@@ -435,7 +437,7 @@ struct QuickLookPicture<Fallback: View>: View {
                 picture = .unavailable
                 return
             }
-            picture = .drawn(Unchecked(image), url: url, folder: folder)
+            picture = .drawn(image, url: url, folder: folder)
         } catch {
             picture = .unavailable
         }
