@@ -79,8 +79,9 @@ yet, and [docs/app-store.md](docs/app-store.md) for how releases are made.
 
 ## Building
 
-Requires Xcode 27 or later. The first build fetches the Swift packages SSH
-is built on, at the versions pinned in `Package.resolved`.
+Requires Xcode 27 or later; the app runs on macOS 27 and iOS 27 or later.
+The first build fetches the Swift packages SSH is built on, at the versions
+pinned in `Package.resolved`.
 
 ```bash
 git clone --recurse-submodules <this repository>

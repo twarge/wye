@@ -55,10 +55,10 @@ final class ShareModel {
         var texts: [String] = []
         for provider in providers {
             if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
-               let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL {
+               let url = await provider.loadObject(URL.self) {
                 texts.append(url.absoluteString)
             } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
-                      let text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String {
+                      let text = await provider.loadObject(String.self) {
                 texts.append(text)
             }
         }
@@ -131,6 +131,16 @@ struct ShareView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+private extension NSItemProvider {
+    /// What the provider holds as `type`, or `nil` when it cannot give one.
+    nonisolated(nonsending) func loadObject<T: _ObjectiveCBridgeable & Sendable>(_ type: T.Type) async -> T?
+    where T._ObjectiveCType: NSItemProviderReading {
+        await withCheckedContinuation { continuation in
+            _ = loadObject(ofClass: type) { object, _ in continuation.resume(returning: object) }
         }
     }
 }

@@ -116,11 +116,13 @@ enum ContinuedWork {
         // No queue: work that cannot be kept alive now simply runs as it
         // would have, rather than waiting its turn.
         request.strategy = .fail
-        do {
-            try BGTaskScheduler.shared.submit(request)
-            handles[handle.identifier] = handle
-        } catch {
-            // No room, or not supported here.
+        // Kept before the system answers, which it may do after starting
+        // the task. A request it turns down (no room, or not supported
+        // here) leaves a handle that is never adopted and goes on `finish`.
+        handles[handle.identifier] = handle
+        // Off the main thread, as the scheduler asks.
+        Task.detached {
+            try? await BGTaskScheduler.shared.submitTaskRequest(request)
         }
         #endif
         return handle
