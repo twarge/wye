@@ -8,8 +8,9 @@ public enum SharedContainer {
     /// name the Mac had before needed none.
     public static let groupIdentifier = "group.com.twarge.app.wye"
 
-    /// Overrides the folder; tests point it at a temporary one.
-    nonisolated(unsafe) public static var directoryOverride: URL?
+    /// Overrides the folder for the task it is bound in; tests point it at
+    /// a temporary one.
+    @TaskLocal public static var directoryOverride: URL?
 
     /// The app group's container when there is one, otherwise Application
     /// Support, which is enough for the app alone (in tests, say).

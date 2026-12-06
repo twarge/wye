@@ -73,7 +73,7 @@ struct VisualDiffView: View {
         var id: Self { self }
     }
 
-    struct Side: @unchecked Sendable {
+    struct Side: Sendable {
         /// `nil` when the side is too large to read, or can't be drawn.
         var image: CGImage?
         /// Pixels to a point: 1 for an image file, the screen's for Quick Look.

@@ -1,4 +1,5 @@
 import FileProvider
+import Synchronization
 import WyeShared
 
 /// Lists a folder of the location from disk, a page at a time, and reports
@@ -88,41 +89,40 @@ final class EmptyEnumerator: NSObject, NSFileProviderEnumerator {
 }
 
 /// The last listing of each folder enumerated in this run, by anchor.
-private final class Listings: @unchecked Sendable {
+private final class Listings: Sendable {
     static let shared = Listings()
+
+    private struct State {
+        var listings: [FilesPath: (generation: Int, versions: [NSFileProviderItemIdentifier: Data])] = [:]
+        var generation = 0
+    }
 
     /// Names this run of the extension in every anchor it gives out.
     private let run = UUID().uuidString
-    private let lock = NSLock()
-    // Guarded by `lock`.
-    private var listings: [FilesPath: (generation: Int, versions: [NSFileProviderItemIdentifier: Data])] = [:]
-    private var generation = 0
+    private let state = Mutex(State())
 
     /// Keeps a folder's listing, and returns the anchor that stands for it.
     @discardableResult
     func record(_ items: [FileProviderItem], for path: FilesPath) -> NSFileProviderSyncAnchor {
-        lock.lock()
-        defer { lock.unlock() }
-        generation += 1
         let versions = Dictionary(items.map { ($0.itemIdentifier, $0.version) }, uniquingKeysWith: { first, _ in first })
-        listings[path] = (generation, versions)
+        let generation = state.withLock { state in
+            state.generation += 1
+            state.listings[path] = (state.generation, versions)
+            return state.generation
+        }
         return makeAnchor(generation)
     }
 
     /// The listing an anchor stands for, if it is this run's latest.
     func listing(for path: FilesPath, at anchor: NSFileProviderSyncAnchor) -> [NSFileProviderItemIdentifier: Data]? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let listing = listings[path], anchor == makeAnchor(listing.generation) else { return nil }
+        guard let listing = state.withLock({ $0.listings[path] }), anchor == makeAnchor(listing.generation) else { return nil }
         return listing.versions
     }
 
     func anchor(for path: FilesPath) -> NSFileProviderSyncAnchor {
-        lock.lock()
-        defer { lock.unlock() }
         // A folder not listed yet in this run: an anchor no listing has,
         // so changes from it are answered with a fresh listing.
-        return makeAnchor(listings[path]?.generation ?? 0)
+        makeAnchor(state.withLock { $0.listings[path]?.generation } ?? 0)
     }
 
     private func makeAnchor(_ generation: Int) -> NSFileProviderSyncAnchor {

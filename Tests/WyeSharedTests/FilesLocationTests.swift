@@ -125,21 +125,19 @@ import Testing
     let file = FileManager.default.temporaryDirectory.appending(path: "WyeSharedTests-\(UUID().uuidString).json")
 
     @Test func listsTheFoldersBeingLookedAtInARepository() throws {
-        FilesObservedFolders.fileURLOverride = file
-        defer {
-            FilesObservedFolders.fileURLOverride = nil
-            try? FileManager.default.removeItem(at: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try FilesObservedFolders.$fileURLOverride.withValue(file) {
+            let app = try #require(FilesPath(identifier: "app"))
+            let sources = try #require(FilesPath(identifier: "app/Sources"))
+            let site = try #require(FilesPath(identifier: "site/pages"))
+            let old = try #require(FilesPath(identifier: "app/Old"))
+            FilesObservedFolders.note(sources)
+            FilesObservedFolders.note(site)
+            FilesObservedFolders.note(old, now: .now - 7200)
+            #expect(FilesObservedFolders.folders(in: app) == [.root, app, sources])
+            FilesObservedFolders.forget(sources)
+            #expect(FilesObservedFolders.folders(in: app) == [.root, app])
         }
-        let app = try #require(FilesPath(identifier: "app"))
-        let sources = try #require(FilesPath(identifier: "app/Sources"))
-        let site = try #require(FilesPath(identifier: "site/pages"))
-        let old = try #require(FilesPath(identifier: "app/Old"))
-        FilesObservedFolders.note(sources)
-        FilesObservedFolders.note(site)
-        FilesObservedFolders.note(old, now: .now - 7200)
-        #expect(FilesObservedFolders.folders(in: app) == [.root, app, sources])
-        FilesObservedFolders.forget(sources)
-        #expect(FilesObservedFolders.folders(in: app) == [.root, app])
     }
 }
 

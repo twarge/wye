@@ -3,6 +3,8 @@ import SwiftUI
 import WidgetKit
 import WyeShared
 
+#if !os(visionOS)
+
 /// Fetch All as a control: in Control Center, on the Lock Screen and the
 /// Action button on iOS, in Control Center and the menu bar on macOS.
 struct FetchAllControl: ControlWidget {
@@ -16,3 +18,5 @@ struct FetchAllControl: ControlWidget {
         .description("Fetches every repository in Wye.")
     }
 }
+
+#endif

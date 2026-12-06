@@ -114,7 +114,11 @@ private struct NoticeStrip: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
+                #if os(visionOS)
+                .glassBackgroundEffect(in: .capsule)
+                #else
                 .glassEffect(.regular.interactive(), in: .capsule)
+                #endif
             }
         }
         .animation(Platform.reducesMotion ? nil : .snappy, value: notices.map(\.id))
@@ -302,7 +306,12 @@ private struct NoticeSurface: ViewModifier {
     func body(content: Content) -> some View {
         if isFloating {
             content
+                #if os(visionOS)
+                .background(tint.opacity(isProminent ? 0.2 : 0.12), in: .rect(cornerRadius: 16))
+                .glassBackgroundEffect(in: .rect(cornerRadius: 16))
+                #else
                 .glassEffect(.regular.tint(tint.opacity(isProminent ? 0.2 : 0.12)), in: .rect(cornerRadius: 16))
+                #endif
                 .overlay {
                     if isProminent {
                         RoundedRectangle(cornerRadius: 16).strokeBorder(tint.opacity(0.55), lineWidth: 1.5)

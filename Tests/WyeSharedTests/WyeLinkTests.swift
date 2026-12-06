@@ -147,19 +147,17 @@ import Testing
 @Suite(.serialized) struct PendingCloneTests {
     @Test func handsAnAddressOverOnce() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "WyeSharedTests-\(UUID().uuidString)")
-        SharedContainer.directoryOverride = folder
-        defer {
-            SharedContainer.directoryOverride = nil
-            try? FileManager.default.removeItem(at: folder)
-        }
-        #expect(PendingClone.take() == nil)
-        try PendingClone.leave("https://example.com/owner/project.git")
-        #expect(PendingClone.take() == "https://example.com/owner/project.git")
-        #expect(PendingClone.take() == nil)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try SharedContainer.$directoryOverride.withValue(folder) {
+            #expect(PendingClone.take() == nil)
+            try PendingClone.leave("https://example.com/owner/project.git")
+            #expect(PendingClone.take() == "https://example.com/owner/project.git")
+            #expect(PendingClone.take() == nil)
 
-        // One left long ago is dropped.
-        try PendingClone.leave("https://example.com/owner/old.git")
-        #expect(PendingClone.take(now: .now.addingTimeInterval(7200)) == nil)
-        #expect(PendingClone.take() == nil)
+            // One left long ago is dropped.
+            try PendingClone.leave("https://example.com/owner/old.git")
+            #expect(PendingClone.take(now: .now.addingTimeInterval(7200)) == nil)
+            #expect(PendingClone.take() == nil)
+        }
     }
 }

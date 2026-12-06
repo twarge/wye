@@ -43,7 +43,10 @@ enum BackgroundRefresh {
         guard isRegistered, let interval = FetchPreferences.backgroundInterval.seconds else { return }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         request.earliestBeginDate = Date(timeIntervalSinceNow: interval)
-        try? BGTaskScheduler.shared.submit(request)
+        // Off the main thread, as the scheduler asks.
+        Task.detached {
+            try? await BGTaskScheduler.shared.submitTaskRequest(request)
+        }
     }
 
     private static func run(_ task: BGAppRefreshTask) {
