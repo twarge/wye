@@ -1625,7 +1625,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Files" : {
+    "File View" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -1814,6 +1814,10 @@
       "generatesSymbol" : false
     },
     "Hide the commits this merge brought in" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Hide the committer and the parent and tree hashes" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3545,11 +3549,19 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Show Less" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Show Lost Commits (Reflog)" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
     "Show Merged Commits" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Show More" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3577,11 +3589,19 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Show the changes to this file" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Show the commits that changed this file" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
     "Show the commits this merge brought in" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Show the committer and the parent and tree hashes" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -4146,10 +4166,6 @@
       "generatesSymbol" : false
     },
     "Touch and hold a repository to open it in a new window" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
-    "Track the Remote Branch" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },

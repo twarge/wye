@@ -1,7 +1,8 @@
 import GitKit
 import SwiftUI
 
-/// A commit's details and what it changed, or the files it holds. On macOS
+/// A commit's details and the files it changed, what it changed, or the
+/// files it holds, chosen above them. On macOS
 /// a file, its history and its blame show beside the list of files, so
 /// nothing opens on top and there is no Back; on iOS they open on top.
 struct CommitDetailView: View {
@@ -14,7 +15,7 @@ struct CommitDetailView: View {
     /// in the history.
     var selectCommit: ((OID) -> Void)?
 
-    @State private var mode = CommitDetailMode.changes
+    @State private var mode = CommitDetailMode.commit
     /// What shows beside the list of files, on macOS.
     @State private var file: FileFocus?
     @State private var aspect = FileAspect.contents
@@ -66,7 +67,10 @@ struct CommitDetailView: View {
     }
 }
 
+/// What the commit detail shows: the commit, what it changed, or the files
+/// it holds.
 enum CommitDetailMode: Hashable {
+    case commit
     case changes
     case files
 }
@@ -86,6 +90,9 @@ private struct CommitDetailContent: View {
     @State private var collapsed: Set<String> = []
     /// The parent a merge is compared with, remembered for that merge only.
     @State private var parentChoice: (commit: OID, index: Int)?
+    /// The file chosen in the commit's list of files, for its changes to
+    /// scroll to.
+    @State private var scrollTarget: String?
 
     private struct Loaded {
         var commit: Commit
@@ -107,8 +114,12 @@ private struct CommitDetailContent: View {
     var body: some View {
         Group {
             if let loaded, loaded.commit.id == commitID {
-                Group {
+                VStack(spacing: 0) {
+                    modePicker
+                    Divider()
                     switch mode {
+                    case .commit:
+                        overview(loaded)
                     case .changes:
                         changes(loaded)
                     case .files:
@@ -128,20 +139,48 @@ private struct CommitDetailContent: View {
         }
     }
 
-    /// The commit's description and, below the choice of what to show
-    /// under it, what it changed. All of it scrolls together, from the top
-    /// of the window: there is nothing above it to keep it below the bar.
-    private func changes(_ loaded: Loaded) -> some View {
+    /// The commit's description, then the files it changed: choosing one
+    /// shows its changes.
+    private func overview(_ loaded: Loaded) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 description(of: loaded.commit)
-                modePicker
+                Divider()
                 if loaded.commit.isMerge {
                     parentPicker(loaded.commit)
+                        .padding(.top, 8)
                 }
-                changesSummary(loaded.files)
-                ForEach(loaded.files) { file in
-                    FileDiffView(
+                ChangedFileList(files: loaded.files) { file in
+                    scrollTarget = file.id
+                    collapsed.remove(file.id)
+                    mode = .changes
+                }
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    /// A line on who made the commit, when and what it says, then what it
+    /// changed, scrolling together.
+    private func changes(_ loaded: Loaded) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    CommitSummaryLine(commit: loaded.commit)
+                    Divider()
+                        .padding(.bottom, 8)
+                    if loaded.commit.isMerge {
+                        parentPicker(loaded.commit)
+                    }
+                    changesSummary(loaded.files)
+                    ForEach(loaded.files) { file in
+                        // What the list of files scrolls to: the diff is
+                        // several views in a row, which an id would be put on
+                        // each of.
+                        Color.clear
+                            .frame(height: 0)
+                            .id(file.id)
+                        FileDiffView(
                         file: file,
                         isCollapsed: isCollapsed(file.id),
                         fileActions: FileActions(for: file, in: loaded.commit.id, open: open)
@@ -149,28 +188,27 @@ private struct CommitDetailContent: View {
                     )
                 }
                 .diffPackages(loaded.files)
+                }
+                .padding(.bottom, 20)
             }
-            .padding(.bottom, 20)
+            .task(id: scrollTarget) {
+                guard let target = scrollTarget else { return }
+                // After the stack has laid out the rows above it.
+                await Task.yield()
+                proxy.scrollTo(target, anchor: .top)
+                scrollTarget = nil
+            }
         }
         .findInDiffs(loaded.files.map { FindableDiff($0) })
     }
 
-    /// The commit's description and, below the choice of what to show
-    /// under it, its files. The files scroll on their own, so a long
-    /// description takes no more than half the height from them, and
-    /// scrolls within that.
+    /// A line on who made the commit, when and what it says, over the
+    /// files it holds.
     private func files(_ loaded: Loaded) -> some View {
-        GeometryReader { geometry in
-            VStack(spacing: 0) {
-                ViewThatFits(in: .vertical) {
-                    description(of: loaded.commit)
-                    ScrollView { description(of: loaded.commit) }
-                }
-                .frame(maxHeight: geometry.size.height / 2)
-                modePicker
-                Divider()
-                CommitFilesView(model: model, commitID: loaded.commit.id, file: $file, aspect: $aspect)
-            }
+        VStack(spacing: 0) {
+            CommitSummaryLine(commit: loaded.commit)
+            Divider()
+            CommitFilesView(model: model, commitID: loaded.commit.id, file: $file, aspect: $aspect)
         }
     }
 
@@ -187,21 +225,19 @@ private struct CommitDetailContent: View {
         }
     }
 
-    /// The choice of the commit's changes or its files, between its
-    /// description and whichever is chosen.
+    /// The choice of the commit, its changes or its files, above whichever
+    /// is chosen.
     private var modePicker: some View {
-        VStack(spacing: 0) {
-            Divider()
-            Picker("Show", selection: $mode) {
-                Text("Changes").tag(CommitDetailMode.changes)
-                Text("Files").tag(CommitDetailMode.files)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
+        Picker("Show", selection: $mode) {
+            Text("Commit").tag(CommitDetailMode.commit)
+            Text("Changes").tag(CommitDetailMode.changes)
+            Text("File View").tag(CommitDetailMode.files)
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
     }
 
     /// A merge has a diff against each parent; this chooses which one.
@@ -293,6 +329,75 @@ private struct CommitDetailContent: View {
                 collapsed.remove(id)
             }
         }
+    }
+}
+
+/// The files a commit changed, each with how it changed; choosing one shows
+/// its changes.
+private struct ChangedFileList: View {
+    var files: [FileDiff]
+    var choose: (FileDiff) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(files) { file in
+                Button {
+                    choose(file)
+                } label: {
+                    HStack(spacing: 8) {
+                        FileChangeBadge(change: file.change)
+                        Text(file.change == .renamed ? "\(file.oldPath) → \(file.path)" : file.path)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                        Spacer(minLength: 8)
+                        if file.additions > 0 {
+                            Text("+\(file.additions)")
+                                .foregroundStyle(.green)
+                        }
+                        if file.deletions > 0 {
+                            Text("−\(file.deletions)")
+                                .foregroundStyle(.red)
+                        }
+                    }
+                    .font(.callout.monospacedDigit())
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help("Show the changes to this file")
+            }
+        }
+    }
+}
+
+/// One line on a commit, above its changes or its files: who made it, its
+/// hash, when, and its summary.
+private struct CommitSummaryLine: View {
+    var commit: Commit
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(commit.author.name)
+            Text(commit.id.abbreviated())
+                .font(.code)
+                .foregroundStyle(.secondary)
+            Text(commit.author.date, format: .dateTime.month(.abbreviated).day().year().hour().minute())
+                .foregroundStyle(.secondary)
+            Text(commit.summary)
+                .fontWeight(.medium)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(-1)
+            Spacer(minLength: 0)
+        }
+        .font(.callout)
+        .lineLimit(1)
+        .textSelection(.enabled)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(commit.summary)
     }
 }
 
