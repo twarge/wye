@@ -99,8 +99,11 @@ private struct AccessoryView: View {
     var body: some View {
         Group {
             switch family {
+            #if os(iOS)
+            // Not on visionOS, which has no Lock Screen.
             case .accessoryInline:
                 Label(inlineText, systemImage: changes.isEmpty ? "checkmark.circle" : "arrow.up.circle")
+            #endif
             case .accessoryCircular:
                 ZStack {
                     AccessoryWidgetBackground()
