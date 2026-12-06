@@ -12,22 +12,24 @@ struct ArchiveExport: Identifiable {
 
 /// A zip archive already on disk, handed to the file exporter without
 /// reading it into memory first.
-struct ArchiveDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.zip] }
+final class ArchiveDocument: WritableDocument {
+    nonisolated static var writableContentTypes: [UTType] { [.zip] }
 
-    var url: URL?
+    let url: URL
 
     init(url: URL) {
         self.url = url
     }
 
-    init(configuration: ReadConfiguration) throws {
-        url = nil
+    nonisolated func writer(configuration: sending WriteConfiguration) -> sending FileWrapperDocumentWriter<URL> {
+        FileWrapperDocumentWriter(configuration) { url, _ in
+            try FileWrapper(url: url)
+        }
     }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        guard let url else { throw CocoaError(.fileReadNoSuchFile) }
-        return try FileWrapper(url: url)
+    @MainActor
+    func snapshot(contentType: UTType) async throws -> sending URL {
+        url
     }
 
     /// Where archives wait to be saved.

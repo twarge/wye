@@ -63,21 +63,24 @@ final class CommitActionRequests {
 }
 
 /// A patch as a file to save.
-struct PatchDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.patch, .plainText] }
+final class PatchDocument: WritableDocument {
+    nonisolated static var writableContentTypes: [UTType] { [.patch, .plainText] }
 
-    var text: String
+    let text: String
 
     init(text: String) {
         self.text = text
     }
 
-    init(configuration: ReadConfiguration) throws {
-        text = configuration.file.regularFileContents.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    nonisolated func writer(configuration: sending WriteConfiguration) -> sending FileWrapperDocumentWriter<String> {
+        FileWrapperDocumentWriter(configuration) { text, _ in
+            FileWrapper(regularFileWithContents: Data(text.utf8))
+        }
     }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: Data(text.utf8))
+    @MainActor
+    func snapshot(contentType: UTType) async throws -> sending String {
+        text
     }
 }
 
