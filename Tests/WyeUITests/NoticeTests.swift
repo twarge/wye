@@ -176,6 +176,42 @@ import Testing
     }
 
     @MainActor
+    @Test func aPushFromTheListNamesTheRepository() throws {
+        let link = try #require(URL(string: "https://github.com/example/app/pull/new/topic"))
+        // Newest first, as a notice center keeps them.
+        let said = [
+            Notice(.success, title: "Pushed", message: "", recoveries: [.open(link, title: "Create Pull Request")]),
+            Notice(.warning, title: "Some Tags Weren’t Pushed", message: ""),
+            Notice(RemoteError.nonFastForward(branch: "main"), during: "Force Push"),
+        ]
+        let posted = ListPushes.notices(said: said, name: "app")
+        #expect(posted.map(\.title) == ["Couldn’t Force Push “app”", "Some Tags Weren’t Pushed in “app”", "Pushed “app”"])
+        #expect(posted.last?.recoveries == said.first?.recoveries)
+
+        let topic = PushRequest(
+            branch: "refs/heads/topic", target: PushTarget(remote: "origin", branch: "topic"),
+            setsUpstream: true, includingTags: false, force: false
+        )
+        #expect(ListPushes.pushed(topic, name: "app").title == "Pushed “app”")
+        #expect(ListPushes.pushed(topic, name: "app").message == "Published “topic” to “origin/topic”.")
+        var forced = topic
+        forced.setsUpstream = false
+        forced.force = true
+        forced.includingTags = true
+        #expect(ListPushes.pushed(forced, name: "app").message == "Force pushed “topic” to “origin/topic”, with every tag.")
+    }
+
+    @Test func theListsPushButtonSaysWhatItDoes() {
+        var review = RepositoryReview(
+            id: UUID(), name: "app", branch: "main", upstream: "origin/main", hasRemote: true,
+            entries: [], commits: [], ahead: 1, behind: 0
+        )
+        #expect(review.pushHelp.hasPrefix("Push 1 commit to origin/main. Shows what will be pushed first"))
+        review.upstream = nil
+        #expect(review.pushHelp.hasPrefix("Publish this branch to its remote."))
+    }
+
+    @MainActor
     @Test func theLogCountsFailuresNotYetSeen() {
         let log = ActivityLog()
         let fetch = log.begin("Fetch", repository: "app", isBackground: true)

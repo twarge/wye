@@ -21,6 +21,9 @@ final class WindowActions {
     var quickOpen: QuickOpenPurpose?
     /// What went wrong in the window apart from its repository.
     let notices = NoticeCenter()
+    /// Pushes started from the list of repositories, whose sheet and
+    /// prompts the window shows whatever it turns to meanwhile.
+    let pushes = ListPushes()
 
     /// Set by the window: open a repository in it, and go back to the list.
     var open: (RepositoryBookmark) -> Void = { _ in }
@@ -90,6 +93,7 @@ private struct WindowActionsPresenter: ViewModifier {
                             .environment(library)
                             .onAppear { pullAll.start(library.listedBookmarks) }
                     }
+                ListPushPresenter(pushes: actions.pushes, notices: actions.notices)
             }
             .fileImporter(isPresented: $actions.isAddingRepository, allowedContentTypes: [.folder]) { result in
                 switch result {
@@ -136,6 +140,29 @@ private struct WindowActionsPresenter: ViewModifier {
             model?.selection = .remoteBranch(name)
         case (.tag(let name), _):
             model?.selection = .tag(name)
+        }
+    }
+}
+
+/// The Push sheet of a repository pushed from the list, and the credential
+/// prompts of the pushes under way: on the window, so they stay while it
+/// turns to a repository and back.
+private struct ListPushPresenter: View {
+    @Bindable var pushes: ListPushes
+    var notices: NoticeCenter
+
+    @Environment(RepositoryLibrary.self) private var library
+
+    var body: some View {
+        Color.clear
+            .sheet(item: $pushes.choosing) { repository in
+                PushSheet(model: repository, branch: nil) { request in
+                    Task { await pushes.run(request, on: repository, in: library, notices: notices) }
+                }
+            }
+        ForEach(pushes.running) { repository in
+            Color.clear
+                .credentialPrompts(repository.remotes.credentials)
         }
     }
 }

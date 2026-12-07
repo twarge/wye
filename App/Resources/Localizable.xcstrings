@@ -2797,10 +2797,6 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Publish this branch to its remote" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
     "Publish to %@" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -2858,6 +2854,10 @@
       "generatesSymbol" : false
     },
     "Pull into %@…" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Pull requests that ask for your review" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -2946,10 +2946,6 @@
       "generatesSymbol" : false
     },
     "Push even if commits on the remote branch are lost, unless it moved since the last fetch" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
-    "Push these commits to %@" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3614,6 +3610,10 @@
       "generatesSymbol" : false
     },
     "Show the previous match (⇧⌘G)" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Show the repositories as a list, or as a board with a column for each stage their work is at" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -4305,6 +4305,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "View As" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Waiting for you to enter the code…" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -4442,6 +4446,10 @@
       "generatesSymbol" : false
     },
     "^[%lld entry](inflect: true)" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "^[%lld pull request](inflect: true) to review" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },

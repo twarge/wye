@@ -238,9 +238,8 @@ final class ReviewModel {
     /// Whether every listed repository has been read once, so that the
     /// list can say that nothing wants looking at.
     private(set) var hasLoaded = false
-    /// Repositories being pushed from the list, and what came of the last push.
+    /// Repositories being pushed from the list.
     private(set) var pushing: Set<UUID> = []
-    var notice: Notice?
 
     /// Each repository's remotes, as last read: where its pull requests
     /// and its checks are.
@@ -497,26 +496,13 @@ final class ReviewModel {
         set(review, for: id)
     }
 
-    /// Pushes the checked-out branch, as the Push intent does, then reads
-    /// the repository again.
-    func push(_ bookmark: RepositoryBookmark, in library: RepositoryLibrary) async {
+    /// Shows a repository as being pushed while `push` runs, in every
+    /// window's list, then reads it again. Nothing runs when it is being
+    /// pushed already.
+    func push(_ bookmark: RepositoryBookmark, in library: RepositoryLibrary, by push: () async -> Void) async {
         guard pushing.insert(bookmark.id).inserted else { return }
         defer { pushing.remove(bookmark.id) }
-        let entry = ActivityLog.shared.begin("Push", repository: bookmark.name)
-        do {
-            let said = try await RepositoryIntentRunner.push(bookmark.id)
-            ActivityLog.shared.finish(entry, error: nil)
-            notice = Notice(.success, title: "Pushed “\(bookmark.name)”", message: said)
-        } catch let failure as IntentFailure {
-            ActivityLog.shared.finish(entry, error: failure)
-            notice = Notice(
-                .failure, title: "Couldn’t Push “\(bookmark.name)”",
-                message: PullAllModel.detail(failure.message, name: bookmark.name)
-            )
-        } catch {
-            ActivityLog.shared.finish(entry, error: error)
-            notice = Notice(error, during: "Push “\(bookmark.name)”")
-        }
+        await push()
         await load(bookmark, from: library)
     }
 

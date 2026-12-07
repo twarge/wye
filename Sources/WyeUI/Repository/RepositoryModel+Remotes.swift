@@ -250,12 +250,14 @@ extension RepositoryModel {
     /// Pushes a local branch to a chosen remote and branch name, with every
     /// tag when `includingTags` says, or the setting when it is `nil`.
     /// A forced push refuses if the remote branch moved since the last fetch.
+    /// Returns why it failed, as `runRemote` does.
+    @discardableResult
     func push(
         branch: String, to remote: String, as remoteBranch: String, setUpstream: Bool, includingTags: Bool? = nil,
         force: Bool = false
-    ) async {
+    ) async -> (any Error)? {
         let includingTags = includingTags ?? pushesAllTags
-        await runRemote(force ? "Force Pushing" : "Pushing") { repository, transfer, _ in
+        return await runRemote(force ? "Force Pushing" : "Pushing") { repository, transfer, _ in
             let result = try await repository.push(
                 branch: branch, to: remote, as: remoteBranch, setUpstream: setUpstream, force: force,
                 includingTags: includingTags, credentials: CredentialStore.shared, transfer: transfer

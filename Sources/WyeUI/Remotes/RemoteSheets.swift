@@ -256,6 +256,10 @@ extension FetchTags {
 /// along, and whether the remote branch may be overwritten.
 struct PushSheet: View {
     var model: RepositoryModel
+    /// Runs the push settled on: the repository's window runs it on its
+    /// model when this is `nil`; the list of repositories, which opened the
+    /// repository for it, runs it and says how it went.
+    var run: ((PushRequest) -> Void)?
 
     @State private var branch: String
     /// The remote and the branch on it that the push goes to.
@@ -263,8 +267,9 @@ struct PushSheet: View {
     @State private var pushesTags: Bool
     @State private var force = false
 
-    init(model: RepositoryModel, branch: String?) {
+    init(model: RepositoryModel, branch: String?, run: ((PushRequest) -> Void)? = nil) {
         self.model = model
+        self.run = run
         _pushesTags = State(initialValue: model.pushesAllTags)
         let branch = branch ?? model.snapshot?.head.branchName ?? model.snapshot?.branches.first?.id ?? ""
         _branch = State(initialValue: branch)
@@ -353,14 +358,56 @@ struct PushSheet: View {
     }
 
     private func push() {
-        // A branch that tracks nothing yet tracks where it is pushed.
-        let setUpstream = model.snapshot?.branches.first { $0.id == branch }?.upstream == nil
-        let (branch, remote, name, pushesTags, force) = (branch, remote, trimmedName, pushesTags, force)
-        Task {
-            await model.push(
-                branch: branch, to: remote, as: name, setUpstream: setUpstream, includingTags: pushesTags, force: force
-            )
+        let request = PushRequest(
+            branch: branch, target: target, setsUpstream: model.tracksNothing(branch), includingTags: pushesTags, force: force
+        )
+        if let run {
+            run(request)
+        } else {
+            Task { [model] in await model.push(request) }
         }
+    }
+}
+
+/// A push as the Push sheet settles on it: which local branch goes to
+/// which remote and branch, and how.
+struct PushRequest: Hashable, Sendable {
+    /// The local branch, by full reference name.
+    var branch: String
+    var target: PushTarget
+    /// Whether the branch is to track where it goes: one that tracks
+    /// nothing yet does.
+    var setsUpstream: Bool
+    var includingTags: Bool
+    var force: Bool
+}
+
+extension RepositoryModel {
+    /// Whether a local branch, by full reference name, tracks no upstream.
+    func tracksNothing(_ branch: String) -> Bool {
+        snapshot?.branches.first { $0.id == branch }?.upstream == nil
+    }
+
+    /// What the Push sheet starts with for the checked-out branch, as a
+    /// push of its own: where the branch goes unless another is picked.
+    /// `nil` when `HEAD` is on no branch with commits.
+    var defaultPushRequest: PushRequest? {
+        guard let branch = currentBranch?.id else { return nil }
+        let target = defaultPushTarget(for: branch)
+        guard !target.remote.isEmpty else { return nil }
+        return PushRequest(
+            branch: branch, target: target, setsUpstream: tracksNothing(branch), includingTags: pushesAllTags, force: false
+        )
+    }
+
+    /// Pushes as the Push sheet settled. Returns why it failed, `nil` when
+    /// it went; a failure is said in the window's notices already.
+    @discardableResult
+    func push(_ request: PushRequest) async -> (any Error)? {
+        await push(
+            branch: request.branch, to: request.target.remote, as: request.target.branch,
+            setUpstream: request.setsUpstream, includingTags: request.includingTags, force: request.force
+        )
     }
 }
 

@@ -11,15 +11,18 @@ struct RepositoryLibraryView: View {
 
     @State private var query = ""
     @AppStorage("repositoryListOrder") private var order = RepositoryListOrder.name
+    @AppStorage("repositoryLibraryLayout") private var layout = RepositoryLibraryLayout.standard
     @State private var naming: GroupNaming?
     @State private var groupName = ""
     @State private var isChoosingFolderToWatch = false
 
     var body: some View {
         NavigationStack {
-            RepositoryList(query: query, order: order, open: open) { naming in
-                groupName = if case .rename(let group) = naming { group.name } else { "" }
-                self.naming = naming
+            Group {
+                switch layout {
+                case .list: RepositoryList(query: query, order: order, open: open, nameGroup: nameGroup)
+                case .board: RepositoryBoard(query: query, order: order, open: open, nameGroup: nameGroup)
+                }
             }
             .overlay {
                 if library.listedBookmarks.isEmpty, library.folders.isEmpty {
@@ -110,6 +113,9 @@ struct RepositoryLibraryView: View {
                         .help("Make a group to sort repositories into")
                 }
                 ToolbarItem(placement: .secondaryAction) {
+                    layoutPicker
+                }
+                ToolbarItem(placement: .secondaryAction) {
                     Menu("Sort By", systemImage: "arrow.up.arrow.down") {
                         Picker("Sort By", selection: $order) {
                             ForEach(RepositoryListOrder.allCases) { order in
@@ -153,6 +159,31 @@ struct RepositoryLibraryView: View {
             Button(naming.map(confirmTitle) ?? "OK") { saveGroup() }
                 .disabled(trimmedGroupName.isEmpty)
         }
+    }
+
+    /// List or board: two buttons side by side on the Mac, as the Finder
+    /// has its views; a menu of the two where the toolbar folds it away.
+    @ViewBuilder
+    private var layoutPicker: some View {
+        let picker = Picker("View As", selection: $layout) {
+            ForEach(RepositoryLibraryLayout.allCases) { layout in
+                Label(layout.title, systemImage: layout.symbol).tag(layout)
+            }
+        }
+        #if os(macOS)
+        picker
+            .pickerStyle(.segmented)
+            .help("Show the repositories as a list, or as a board with a column for each stage their work is at")
+        #else
+        Menu("View As", systemImage: layout.symbol) {
+            picker.pickerStyle(.inline)
+        }
+        #endif
+    }
+
+    private func nameGroup(_ naming: GroupNaming) {
+        groupName = if case .rename(let group) = naming { group.name } else { "" }
+        self.naming = naming
     }
 
     private var trimmedGroupName: String {

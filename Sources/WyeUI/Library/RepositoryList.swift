@@ -17,13 +17,11 @@ struct RepositoryList: View {
 
     @Environment(RepositoryLibrary.self) private var library
     @Environment(WindowActions.self) private var actions
-    @Environment(\.scenePhase) private var scenePhase
     @State private var model: ReviewModel
     /// The watched folders folded shut, as their identifiers in one string.
     @AppStorage("repositoryList.collapsedFolders") private var collapsedFolders = ""
     private var captions: ReviewCaptions { .shared }
     private var expansion: ReviewExpansion { .shared }
-    private var accountChanges: AccountChangeCounter { .shared }
 
     /// - Parameter model: What reads the repositories and asks their
     ///   services: the app's one, so that a list made anew shows at once
@@ -48,7 +46,7 @@ struct RepositoryList: View {
         List {
             if query.isEmpty {
                 FilesLocationOffer()
-                if let totals {
+                if let totals = model.totals(of: library.listedBookmarks) {
                     Section {
                         ReviewTotalsRow(totals: totals)
                     }
@@ -81,7 +79,7 @@ struct RepositoryList: View {
                 } header: {
                     if let group = section.group {
                         GroupHeader(name: group.name)
-                            .dropDestination(for: URL.self) { urls, _ in drop(urls, into: group.id) }
+                            .dropDestination(for: URL.self) { urls, _ in actions.drop(urls, into: group.id, in: library) }
                             .contextMenu {
                                 Button("Rename Group…", systemImage: "pencil") { nameGroup(.rename(group)) }
                                 Button("Delete Group", systemImage: "trash") { library.deleteGroup(group) }
@@ -89,12 +87,12 @@ struct RepositoryList: View {
                     } else if !library.groups.isEmpty || !folders.isEmpty,
                               !section.bookmarks.isEmpty || (query.isEmpty && !library.groups.isEmpty) {
                         GroupHeader(name: "Other Repositories")
-                            .dropDestination(for: URL.self) { urls, _ in drop(urls, into: nil) }
+                            .dropDestination(for: URL.self) { urls, _ in actions.drop(urls, into: nil, in: library) }
                     }
                 }
             }
         }
-        .dropDestination(for: URL.self) { urls, _ in drop(urls, into: nil) }
+        .dropDestination(for: URL.self) { urls, _ in actions.drop(urls, into: nil, in: library) }
         // Where it was left, in this window; not while a search lists
         // only what it found.
         .modifier(RepositoryListScroll(isRecording: query.isEmpty))
@@ -103,45 +101,10 @@ struct RepositoryList: View {
                 ContentUnavailableView.search(text: query)
             }
         }
-        // The services are asked again too, whatever they said lately.
-        .refreshable { await model.load(library.listedBookmarks, from: library, asksAgain: true) }
-        .task(id: StatusKey(
-            ids: library.listedBookmarks.map(\.id), isActive: scenePhase == .active, accounts: accountChanges.count
-        )) {
-            guard scenePhase == .active else { return }
-            model.accountsChanged(to: accountChanges.count)
-            await model.load(library.listedBookmarks, from: library)
-        }
-        .onChange(of: model.notice) {
-            // Said in the window's strip, with everything else.
-            guard let notice = model.notice else { return }
-            actions.notices.post(notice)
-            model.notice = nil
-        }
+        .readsRepositories(model)
         .onChange(of: library.listedBookmarks.map(\.id), initial: true) { _, ids in
-            captions.retain(Set(ids))
             expansion.retain(Set(ids))
         }
-    }
-
-    /// What every repository's reading depends on: which repositories are
-    /// listed, read again when the app comes back to the front or an
-    /// account is added or removed.
-    private struct StatusKey: Hashable {
-        var ids: [UUID]
-        var isActive: Bool
-        var accounts: Int
-    }
-
-    /// What the list totals at its top: what wants looking at, or, once
-    /// every repository has been read, now or in an earlier run, that
-    /// nothing does. Nothing while that is not known yet, or with no
-    /// repository to say it of.
-    private var totals: ReviewTotals? {
-        let totals = ReviewTotals(Array(model.reviews.values))
-        if totals.repositories > 0 { return totals }
-        let listed = library.listedBookmarks
-        return !listed.isEmpty && model.knows(listed.map(\.id)) ? totals : nil
     }
 
     private struct ListSection: Identifiable {
@@ -154,7 +117,7 @@ struct RepositoryList: View {
     /// with no match are left out; otherwise empty groups show, so there is
     /// somewhere to drop.
     private var sections: [ListSection] {
-        let matching = library.listedBookmarks.filter(matches)
+        let matching = library.listedBookmarks.filter { model.matches($0, query: query, in: library) }
         var sections = library.groups.map { group in
             ListSection(group: group, bookmarks: order.sorted(matching.filter { $0.groupID == group.id }))
         }
@@ -176,7 +139,7 @@ struct RepositoryList: View {
     /// moved into a group shows in the group instead. While searching,
     /// folders with no match are left out.
     private var folderEntries: [FolderEntry] {
-        let matching = library.listedBookmarks.filter { matches($0) && !isGrouped($0) }
+        let matching = library.listedBookmarks.filter { model.matches($0, query: query, in: library) && !isGrouped($0) }
         let entries = library.folders.map { folder in
             FolderEntry(folder: folder, bookmarks: order.sorted(matching.filter { $0.watchedFolder == folder.id }))
         }
@@ -215,16 +178,6 @@ struct RepositoryList: View {
         }
     }
 
-    /// Whether the search names the repository, its folder, its branch, or
-    /// something its row folds away: a changed file, a commit, a pull request.
-    private func matches(_ bookmark: RepositoryBookmark) -> Bool {
-        let query = query.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return true }
-        return bookmark.name.localizedStandardContains(query)
-            || library.path(of: bookmark)?.localizedStandardContains(query) == true
-            || model.reviews[bookmark.id]?.matches(query) == true
-    }
-
     /// A repository's row, over what it folds away when there is anything
     /// to look at.
     @ViewBuilder
@@ -259,7 +212,7 @@ struct RepositoryList: View {
             name: bookmark.name, path: library.path(of: bookmark), review: review,
             isMissing: model.missing.contains(bookmark.id), caption: captions.caption(for: bookmark.id),
             isPushing: model.pushing.contains(bookmark.id),
-            open: { open(bookmark) }, push: { Task { await model.push(bookmark, in: library) } }
+            open: { open(bookmark) }, push: { actions.push(bookmark, in: library) }
         )
         // Only for rows the list shows, and again when the changes change.
         // One with no work left drops the caption it had.
@@ -270,23 +223,9 @@ struct RepositoryList: View {
             Label(bookmark.name, systemImage: "folder")
                 .padding(6)
         }
-        .dropDestination(for: URL.self) { urls, _ in drop(urls, into: bookmark.groupID) }
+        .dropDestination(for: URL.self) { urls, _ in actions.drop(urls, into: bookmark.groupID, in: library) }
         .contextMenu {
-            Button("Open", systemImage: "arrow.right.circle") { open(bookmark) }
-            moveMenu(bookmark)
-            if library.canMoveToFilesLocation(bookmark) {
-                Button("Move to Files Location", systemImage: "folder.badge.gearshape") {
-                    do {
-                        try library.moveToFilesLocation(bookmark)
-                    } catch {
-                        actions.notices.post(error, during: "Move “\(bookmark.name)”")
-                    }
-                }
-            }
-            Divider()
-            Button("Remove from Wye", systemImage: "minus.circle", role: .destructive) {
-                library.remove(bookmark)
-            }
+            RepositoryContextMenu(bookmark: bookmark, isMissing: model.missing.contains(bookmark.id), open: open, nameGroup: nameGroup)
         }
         .swipeActions {
             Button("Remove", systemImage: "minus.circle", role: .destructive) {
@@ -294,8 +233,54 @@ struct RepositoryList: View {
             }
         }
     }
+}
 
-    private func moveMenu(_ bookmark: RepositoryBookmark) -> some View {
+/// The menu of a repository in the list of repositories, as a row or as
+/// a card on the board.
+struct RepositoryContextMenu: View {
+    var bookmark: RepositoryBookmark
+    /// Whether its folder is gone, so there is nothing to show in the Finder.
+    var isMissing: Bool
+    var open: (RepositoryBookmark) -> Void
+    var nameGroup: (GroupNaming) -> Void
+
+    @Environment(RepositoryLibrary.self) private var library
+    @Environment(WindowActions.self) private var actions
+
+    var body: some View {
+        Button("Open", systemImage: "arrow.right.circle") { open(bookmark) }
+        if Platform.canRevealFiles, !isMissing {
+            Button(Platform.revealInFileBrowserTitle, systemImage: "folder") { reveal() }
+        }
+        moveMenu
+        if library.canMoveToFilesLocation(bookmark) {
+            Button("Move to Files Location", systemImage: "folder.badge.gearshape") {
+                do {
+                    try library.moveToFilesLocation(bookmark)
+                } catch {
+                    actions.notices.post(error, during: "Move “\(bookmark.name)”")
+                }
+            }
+        }
+        Divider()
+        Button("Remove from Wye", systemImage: "minus.circle", role: .destructive) {
+            library.remove(bookmark)
+        }
+    }
+
+    /// Shows the repository's folder selected in the Finder, with the
+    /// folder open to Wye while it asks.
+    private func reveal() {
+        do {
+            let access = try library.access(to: bookmark)
+            Platform.revealInFileBrowser(access.url)
+            withExtendedLifetime(access) {}
+        } catch {
+            actions.notices.post(error, during: "Reveal “\(bookmark.name)”")
+        }
+    }
+
+    private var moveMenu: some View {
         Menu("Move to Group", systemImage: "folder.badge.plus") {
             ForEach(library.groups) { group in
                 Button {
@@ -316,17 +301,49 @@ struct RepositoryList: View {
             Button("New Group…") { nameGroup(.new(moving: [bookmark.id])) }
         }
     }
+}
 
-    /// Moves dragged rows into a group, and adds dragged folders to it.
+/// Pushes a repository's checked-out branch, or publishes it, after the
+/// Push sheet says what goes where; a spinner while it does. Nothing where
+/// there is nothing to push.
+struct RepositoryPushButton: View {
+    var review: RepositoryReview
+    var isPushing: Bool
+    var push: () -> Void
+
+    var body: some View {
+        if isPushing {
+            ProgressView().controlSize(.small)
+        } else if review.ahead > 0 || review.isUnpublished {
+            Button(action: push) {
+                Label(review.isUnpublished ? "Publish" : "Push \(review.ahead)", systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help(review.pushHelp)
+        }
+    }
+}
+
+extension WindowActions {
+    /// Push, from a repository's row or card: its Push sheet, or, as with
+    /// the toolbar's Push, straight away when Option-clicked.
+    func push(_ bookmark: RepositoryBookmark, in library: RepositoryLibrary) {
+        let straightAway = Platform.isOptionClick
+        Task { await pushes.choose(bookmark, in: library, notices: notices, straightAway: straightAway) }
+    }
+
+    /// Moves repositories dragged from the list into a group, adds folders
+    /// dragged in to it, and offers to clone a link dragged in.
     @discardableResult
-    private func drop(_ urls: [URL], into group: RepositoryGroup.ID?) -> Bool {
+    func drop(_ urls: [URL], into group: RepositoryGroup.ID?, in library: RepositoryLibrary) -> Bool {
         let moved = urls.compactMap(RepositoryDragReference.id(from:))
         if !moved.isEmpty {
             library.move(moved, to: group)
         }
         let folders = urls.filter(\.isFileURL)
         if !folders.isEmpty {
-            let added = actions.add(folders, to: library, opening: group == nil)
+            let added = add(folders, to: library, opening: group == nil)
             if group != nil {
                 library.move(added.map(\.id), to: group)
             }
@@ -336,10 +353,75 @@ struct RepositoryList: View {
         let address = urls.lazy.filter { !$0.isFileURL && RepositoryDragReference.id(from: $0) == nil }
             .compactMap { RemoteAddressFinder.firstAddress(in: $0.absoluteString) }.first
         if let address, moved.isEmpty, folders.isEmpty {
-            actions.cloneAddress = address
-            actions.isCloning = true
+            cloneAddress = address
+            isCloning = true
         }
         return !moved.isEmpty || !folders.isEmpty || address != nil
+    }
+}
+
+extension ReviewModel {
+    /// Whether a search names the repository, its folder, its branch, or
+    /// something its row folds away: a changed file, a commit, a pull request.
+    func matches(_ bookmark: RepositoryBookmark, query: String, in library: RepositoryLibrary) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return true }
+        return bookmark.name.localizedStandardContains(query)
+            || library.path(of: bookmark)?.localizedStandardContains(query) == true
+            || reviews[bookmark.id]?.matches(query) == true
+    }
+
+    /// What the list totals at its top: what wants looking at, or, once
+    /// every repository has been read, now or in an earlier run, that
+    /// nothing does. Nothing while that is not known yet, or with no
+    /// repository to say it of.
+    func totals(of listed: [RepositoryBookmark]) -> ReviewTotals? {
+        let totals = ReviewTotals(Array(reviews.values))
+        if totals.repositories > 0 { return totals }
+        return !listed.isEmpty && knows(listed.map(\.id)) ? totals : nil
+    }
+}
+
+extension View {
+    /// Has `model` read every listed repository while the app is in front,
+    /// and again when it comes back or an account comes or goes, and when
+    /// the user pulls to refresh.
+    func readsRepositories(_ model: ReviewModel) -> some View {
+        modifier(RepositoryReading(model: model))
+    }
+}
+
+private struct RepositoryReading: ViewModifier {
+    var model: ReviewModel
+
+    @Environment(RepositoryLibrary.self) private var library
+    @Environment(\.scenePhase) private var scenePhase
+    private var captions: ReviewCaptions { .shared }
+    private var accountChanges: AccountChangeCounter { .shared }
+
+    /// What every repository's reading depends on: which repositories are
+    /// listed, read again when the app comes back to the front or an
+    /// account is added or removed.
+    private struct StatusKey: Hashable {
+        var ids: [UUID]
+        var isActive: Bool
+        var accounts: Int
+    }
+
+    func body(content: Content) -> some View {
+        content
+            // The services are asked again too, whatever they said lately.
+            .refreshable { await model.load(library.listedBookmarks, from: library, asksAgain: true) }
+            .task(id: StatusKey(
+                ids: library.listedBookmarks.map(\.id), isActive: scenePhase == .active, accounts: accountChanges.count
+            )) {
+                guard scenePhase == .active else { return }
+                model.accountsChanged(to: accountChanges.count)
+                await model.load(library.listedBookmarks, from: library)
+            }
+            .onChange(of: library.listedBookmarks.map(\.id), initial: true) { _, ids in
+                captions.retain(Set(ids))
+            }
     }
 }
 
@@ -456,6 +538,16 @@ private struct InlineLabelStyle: LabelStyle {
     }
 }
 
+extension RepositoryReview {
+    /// What the push button on its row says it does, as the toolbar's
+    /// Push says it.
+    var pushHelp: String {
+        let choice = " Shows what will be pushed first; Option-click to push straight away."
+        guard !isUnpublished else { return "Publish this branch to its remote." + choice }
+        return "Push \(Self.count(ahead, "commit")) to \(upstream ?? "the remote")." + choice
+    }
+}
+
 /// A repository: its name and where `HEAD` is, its folder, and, when there
 /// is something to look at, what that comes to and what the on-device model
 /// says its work is about. The row opens the repository; the button at the
@@ -488,7 +580,7 @@ private struct RepositoryRow: View {
                             // Room on the first line for the button laid
                             // over the row: one button cannot hold another,
                             // and beside the row it would narrow every line.
-                            pushControl(review).hidden()
+                            RepositoryPushButton(review: review, isPushing: isPushing, push: push).hidden()
                         }
                     }
                     Text(isGone ? "Folder not found" : path ?? "")
@@ -521,25 +613,9 @@ private struct RepositoryRow: View {
         .buttonStyle(.plain)
         .pointerHover()
         .overlay(alignment: .topTrailing) {
-            if let review, !isGone { pushControl(review) }
+            if let review, !isGone { RepositoryPushButton(review: review, isPushing: isPushing, push: push) }
         }
         .padding(.vertical, 4)
-    }
-
-    /// Pushes the checked-out branch's commits, or publishes the branch;
-    /// a spinner while it does. Nothing where there is nothing to push.
-    @ViewBuilder
-    private func pushControl(_ review: RepositoryReview) -> some View {
-        if isPushing {
-            ProgressView().controlSize(.small)
-        } else if review.ahead > 0 || review.isUnpublished {
-            Button(action: push) {
-                Label(review.isUnpublished ? "Publish" : "Push \(review.ahead)", systemImage: "square.and.arrow.up")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .help(review.isUnpublished ? "Publish this branch to its remote" : "Push these commits to \(review.upstream ?? "the remote")")
-        }
     }
 
     private var isGone: Bool {
