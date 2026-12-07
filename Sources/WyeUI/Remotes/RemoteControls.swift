@@ -31,7 +31,10 @@ private struct RemoteControls: ViewModifier {
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     if let activity = model.remotes.activity {
+                        // Clear of the rounded ends of the bar's capsule,
+                        // which would otherwise crowd the circle.
                         RemoteActivityView(activity: activity) { model.cancelRemoteOperation() }
+                            .padding(.horizontal, 6)
                     }
                     if isSelectingCommits {
                         SelectedCommitsBar(model: model)
