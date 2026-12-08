@@ -31,6 +31,7 @@ public struct WyeScene: Scene {
         ContinuedWork.register()
         WidgetActionRunner.install()
         WyeTips.configure()
+        ScreenshotMode.start()
         SettingsSync.shared.start(library: RepositoryLibrary.shared)
     }
 
@@ -38,6 +39,7 @@ public struct WyeScene: Scene {
         WindowGroup(id: Self.windowID) {
             RootView()
                 .environment(library)
+                .screenshotWindow()
         }
         // With the sidebar at its narrowest and the list of commits at its
         // usual 490 points, the details have about 560.
@@ -165,6 +167,11 @@ struct RootView: View {
                 library.openInNextWindow = nil
                 open(bookmark)
             }
+            // The repository a screenshot asks for, as the screenshot wants it.
+            if !isOpening, let name = ScreenshotMode.repository,
+               let bookmark = library.bookmarks.first(where: { $0.name == name }) {
+                open(bookmark, restoring: ScreenshotMode.savedWindow(for: bookmark))
+            }
             // Reopen what this window showed when the app last quit.
             if !isOpening, let bookmark = library.bookmarks.first(where: { $0.id.uuidString == openRepositoryID }) {
                 open(bookmark, restoring: SavedWindow(encoded: savedView))
@@ -193,7 +200,8 @@ struct RootView: View {
                 return
             }
             do {
-                open(try library.add(url))
+                let bookmark = try library.add(url)
+                open(bookmark, restoring: ScreenshotMode.savedWindow(for: bookmark))
             } catch {
                 actions.notices.post(error, during: "Add Repository")
             }

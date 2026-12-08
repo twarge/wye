@@ -9,6 +9,7 @@ enum WyeTips {
     @MainActor
     static func configure() {
         guard NSClassFromString("XCTestCase") == nil else { return }
+        if ScreenshotMode.isOn { Tips.hideAllTipsForTesting() }
         try? Tips.configure([.displayFrequency(.daily)])
     }
 }
