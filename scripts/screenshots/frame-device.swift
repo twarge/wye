@@ -45,8 +45,10 @@ func plist(_ url: URL) -> [String: Any] {
 
 let profile = plist(deviceResources.appending(path: "profile.plist"))
 let capabilities = plist(deviceResources.appending(path: "capabilities.plist"))
-let screenScale = ((capabilities["capabilities"] as? [String: Any])?["main-screen-scale"] as? Double)
-    ?? (capabilities["main-screen-scale"] as? Double) ?? 3
+let deviceCapabilities = capabilities["capabilities"] as? [String: Any] ?? [:]
+let screenScale: Double = ((deviceCapabilities["ScreenDimensionsCapability"] as? [String: Any])?["main-screen-scale"] as? Double)
+    ?? ((deviceCapabilities["ArtworkTraits"] as? [String: Any])?["ArtworkDeviceScaleFactor"] as? Double)
+    ?? { fail("\(deviceName) gives no screen scale") }()
 guard let chromeID = profile["chromeIdentifier"] as? String else { fail("\(deviceName) names no chrome") }
 
 let chromeFolder = URL(fileURLWithPath: "/Library/Developer/DeviceKit/Chrome")
@@ -56,7 +58,15 @@ guard let chrome = chromeBundles.first(where: {
 })?.appending(path: "Contents/Resources") else { fail("no chrome bundle \(chromeID)") }
 
 struct ChromeFile: Decodable {
-    struct Images: Decodable { var composite: String }
+    struct Images: Decodable {
+        struct Sizing: Decodable { var leftWidth: Double; var rightWidth: Double; var topHeight: Double; var bottomHeight: Double }
+        /// One picture of the whole body (phones, watches)...
+        var composite: String?
+        /// ...or nine pieces around the screen (tablets): corners, and edges that stretch.
+        var topLeft: String?, top: String?, topRight: String?, right: String?
+        var bottomRight: String?, bottom: String?, bottomLeft: String?, left: String?
+        var sizing: Sizing?
+    }
     struct Input: Decodable {
         struct Offsets: Decodable { var normal: Point }
         struct Point: Decodable { var x: Double; var y: Double }
@@ -85,6 +95,8 @@ func pdfSize(_ page: CGPDFPage) -> CGSize {
 func draw(_ page: CGPDFPage, in rect: CGRect, on context: CGContext, height: CGFloat) {
     let box = page.getBoxRect(.mediaBox)
     context.saveGState()
+    // Some pieces draw past their box; stretched, that would cover their neighbours.
+    context.clip(to: CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height))
     context.translateBy(x: rect.minX, y: height - rect.maxY)
     context.scaleBy(x: rect.width / box.width, y: rect.height / box.height)
     context.drawPDFPage(page)
@@ -99,22 +111,41 @@ func bitmap(_ width: Int, _ height: Int) -> CGContext {
 
 guard let source = CGImageSourceCreateWithURL(screenshotURL as CFURL, nil),
       let screenshot = CGImageSourceCreateImageAtIndex(source, 0, nil) else { fail("cannot read the screenshot") }
-guard let composite = pdf(chrome.appending(path: "\(chromeFile.images.composite).pdf")) else { fail("no composite") }
+let images = chromeFile.images
+let composite = images.composite.flatMap { pdf(chrome.appending(path: "\($0).pdf")) }
+func piece(_ name: String?) -> CGPDFPage? { name.flatMap { pdf(chrome.appending(path: "\($0).pdf")) } }
+let pieces = [images.topLeft, images.top, images.topRight, images.right,
+              images.bottomRight, images.bottom, images.bottomLeft, images.left].map(piece)
+guard composite != nil || (!pieces.contains(where: { $0 == nil }) && images.sizing != nil) else {
+    fail("chrome \(chromeID) has neither a composite nor nine pieces")
+}
 
 let screen = CGSize(width: screenshot.width, height: screenshot.height)
-let body = CGSize(width: (pdfSize(composite).width * screenScale).rounded(),
+let body: CGSize
+if let composite {
+    body = CGSize(width: (pdfSize(composite).width * screenScale).rounded(),
                   height: (pdfSize(composite).height * screenScale).rounded())
-guard body.width > screen.width, body.height > screen.height else {
+} else {
+    let sizing = images.sizing!
+    body = CGSize(width: screen.width + (sizing.leftWidth + sizing.rightWidth) * screenScale,
+                  height: screen.height + (sizing.topHeight + sizing.bottomHeight) * screenScale)
+}
+guard body.width > screen.width, body.height > screen.height, screen.height > screen.width else {
     fail("the screenshot (\(Int(screen.width))x\(Int(screen.height))) is not this device's portrait screen")
 }
 
-// The buttons stand a little proud of the body; leave room for them.
-let margin = (4 * screenScale).rounded()
-let canvas = CGSize(width: body.width + 2 * margin, height: body.height)
-let bodyRect = CGRect(x: margin, y: 0, width: body.width, height: body.height)
+// The buttons stand a little proud of the body; leave room for them. A
+// phone's are on its sides; a tablet's on its side and top.
+let margin = ((composite != nil ? 4 : 8) * screenScale).rounded()
+let topMargin = composite != nil ? 0 : margin
+let canvas = CGSize(width: body.width + 2 * margin, height: body.height + 2 * topMargin)
+let bodyRect = CGRect(x: margin, y: topMargin, width: body.width, height: body.height)
 let screenRect = CGRect(x: bodyRect.minX + (body.width - screen.width) / 2,
-                        y: (body.height - screen.height) / 2,
+                        y: bodyRect.minY + (body.height - screen.height) / 2,
                         width: screen.width, height: screen.height)
+if composite == nil, let sizing = images.sizing, sizing.leftWidth != sizing.rightWidth || sizing.topHeight != sizing.bottomHeight {
+    fail("chrome \(chromeID) has a bezel thicker on one side; frame-device centres the screen")
+}
 
 let context = bitmap(Int(canvas.width), Int(canvas.height))
 
@@ -123,17 +154,42 @@ func drawButtons(onTop: Bool) {
         guard let name = input.image, let offset = input.offsets?.normal,
               let page = pdf(chrome.appending(path: "\(name).pdf")) else { continue }
         let size = CGSize(width: pdfSize(page).width * screenScale, height: pdfSize(page).height * screenScale)
-        let x: CGFloat = switch input.anchor {
-        case "right": bodyRect.maxX + margin - size.width
-        default: bodyRect.minX - margin
+        let x: CGFloat, y: CGFloat
+        switch input.anchor {
+        case "top":
+            // Along the top edge, measured from the right corner, standing up out of it.
+            x = bodyRect.maxX + offset.x * screenScale - size.width
+            y = bodyRect.minY + offset.y * screenScale - size.height
+        case "right":
+            x = composite != nil ? bodyRect.maxX + margin - size.width : bodyRect.maxX + offset.x * screenScale
+            y = bodyRect.minY + offset.y * screenScale
+        default:
+            x = composite != nil ? bodyRect.minX - margin : bodyRect.minX - offset.x * screenScale - size.width
+            y = bodyRect.minY + offset.y * screenScale
         }
-        let y = offset.y * screenScale
         draw(page, in: CGRect(x: x, y: y, width: size.width, height: size.height), on: context, height: canvas.height)
     }
 }
 
 drawButtons(onTop: false)
-draw(composite, in: bodyRect, on: context, height: canvas.height)
+if let composite {
+    draw(composite, in: bodyRect, on: context, height: canvas.height)
+} else {
+    // Corners at their own size; the edges stretched between them.
+    let size = pieces.map { CGSize(width: pdfSize($0!).width * screenScale, height: pdfSize($0!).height * screenScale) }
+    let (tl, t, tr, r, br, b, bl, l) = (size[0], size[1], size[2], size[3], size[4], size[5], size[6], size[7])
+    let frames = [
+        CGRect(x: bodyRect.minX, y: bodyRect.minY, width: tl.width, height: tl.height),
+        CGRect(x: bodyRect.minX + tl.width, y: bodyRect.minY, width: body.width - tl.width - tr.width, height: t.height),
+        CGRect(x: bodyRect.maxX - tr.width, y: bodyRect.minY, width: tr.width, height: tr.height),
+        CGRect(x: bodyRect.maxX - r.width, y: bodyRect.minY + tr.height, width: r.width, height: body.height - tr.height - br.height),
+        CGRect(x: bodyRect.maxX - br.width, y: bodyRect.maxY - br.height, width: br.width, height: br.height),
+        CGRect(x: bodyRect.minX + bl.width, y: bodyRect.maxY - b.height, width: body.width - bl.width - br.width, height: b.height),
+        CGRect(x: bodyRect.minX, y: bodyRect.maxY - bl.height, width: bl.width, height: bl.height),
+        CGRect(x: bodyRect.minX, y: bodyRect.minY + tl.height, width: l.width, height: body.height - tl.height - bl.height),
+    ]
+    for (page, frame) in zip(pieces, frames) { draw(page!, in: frame, on: context, height: canvas.height) }
+}
 
 // The screen, with the device's own rounded corners.
 let screenLayer = bitmap(Int(screen.width), Int(screen.height))

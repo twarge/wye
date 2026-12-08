@@ -16,6 +16,7 @@
 #   make icon       regenerate the app icon from scripts/make-app-icon.swift
 #   make symbol     regenerate the branch symbol from scripts/make-branch-symbol.swift
 #   make strings    bring the string catalogs up to date with the sources
+#   make screenshots  remake README.md's screenshots into docs/screenshots
 #   make archive    Release .xcarchive for the App Store (PLATFORM=macOS or iOS)
 #   make upload     export that archive to App Store Connect
 #   make clean      remove build products
@@ -32,7 +33,7 @@ XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration $(
 
 LIBGIT2 := Vendor/libgit2/include/git2.h
 
-.PHONY: all build run release ios test deps clean help icon symbol strings archive upload
+.PHONY: all build run release ios test deps clean help icon symbol strings screenshots archive upload
 
 all: build
 
@@ -99,6 +100,10 @@ PLATFORM       ?= macOS
 ARCHIVE_PATH   ?= build/release/Wye-$(PLATFORM).xcarchive
 EXPORT_PATH    ?= build/release/export-$(PLATFORM)
 EXPORT_OPTIONS ?= App/ExportOptions-AppStore.plist
+
+## screenshots: remake README.md's screenshots, light and dark, into docs/screenshots
+screenshots: deps
+	scripts/screenshots.sh --install
 
 ## archive: Release .xcarchive for PLATFORM (macOS or iOS)
 archive: deps
