@@ -956,6 +956,12 @@ struct WorkingCopyDetailView: View {
                         }
                     }
                     .padding(.bottom, 20)
+                    .coordinateSpace(DiffLineSpace.name)
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if let actions = selectionBarActions(loaded) {
+                        DiffSelectionBar(actions: actions)
+                    }
                 }
                 .findInDiffs([
                     loaded.staged.map { FindableDiff($0, caption: "Staged") },
@@ -967,6 +973,13 @@ struct WorkingCopyDetailView: View {
         }
         .task(id: Trigger(path: model.workingCopy.selection, revision: model.revision, options: DiffPreferences.shared.options)) {
             await load()
+        }
+        // Lines are selected on one side at a time, the one the bar acts on.
+        .onChange(of: stagedSelection) {
+            if !stagedSelection.isEmpty { unstagedSelection = [] }
+        }
+        .onChange(of: unstagedSelection) {
+            if !unstagedSelection.isEmpty { stagedSelection = [] }
         }
         .confirmationDialog(
             pendingDiscard.map { $0.isWholeHunk ? "Discard This Hunk?" : "Discard the Selected Lines?" } ?? "",
@@ -1023,6 +1036,18 @@ struct WorkingCopyDetailView: View {
                 pendingStash = LineStash(file: file, lines: lines)
             }
         }
+    }
+
+    /// What the bar over the diff acts on: the side with selected lines,
+    /// otherwise the unstaged side, where lines are staged most often.
+    /// `nil` when neither side's lines can be told apart.
+    private func selectionBarActions(_ loaded: Loaded) -> DiffLineActions? {
+        let staged = loaded.staged.flatMap { actions(for: $0, side: .staged) }
+        let unstaged = loaded.unstaged.flatMap { actions(for: $0, side: .unstaged) }
+        if let staged, !stagedSelection.isEmpty {
+            return staged
+        }
+        return unstaged ?? staged
     }
 
     private func load() async {

@@ -77,6 +77,10 @@
         }
       }
     },
+    "%@ Lines" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "%@ Settings" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -122,6 +126,10 @@
       }
     },
     "%@ the selected lines" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "%@ the selected lines, and leave the rest" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -957,7 +965,15 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Click to select the line; shift-click to select up to it" : {
+    "Click or drag over changed lines to select them" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Click or drag over lines to select them" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Click to select the line, shift-click to select up to it, or drag over lines to select them" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -1337,6 +1353,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Deselect the lines" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Deselect this hunk’s lines" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -1386,6 +1406,10 @@
       "generatesSymbol" : false
     },
     "Discard the Selected Lines?" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Discard…" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -2613,6 +2637,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Open With" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Open Worktree" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -2654,6 +2682,10 @@
       "generatesSymbol" : false
     },
     "Open the file in the app the system uses for it" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Open the working copy’s file in the app the system uses for it" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3437,7 +3469,7 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Select changed lines in a diff, then stage or discard only those from the menu of any of them." : {
+    "Select changed lines in a diff, then stage or discard only those with the buttons above it." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -3973,6 +4005,14 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Tap changed lines, or drag down their numbers, to select them" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Tap lines to select them" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Tells the branch a repository in Wye is on, how far it is ahead of and behind its upstream, and how many files have changes. Does not fetch." : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -4446,6 +4486,10 @@
       "generatesSymbol" : false
     },
     "^[%lld entry](inflect: true)" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "^[%lld line](inflect: true) selected" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },

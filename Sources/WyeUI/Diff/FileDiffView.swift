@@ -36,6 +36,10 @@ struct FileDiffView: View {
 
     /// Where a range selection starts: the line selected last.
     @State private var anchor: Int?
+    /// A drag selecting lines, while one goes on.
+    @State private var drag: LineDrag?
+    /// Where the lines were laid out, for a drag to find the one under it.
+    @State private var lineFrames = LineFrames()
     /// Syntax colours and changes within lines, worked out off the main actor.
     @State private var decorations = DiffDecorationLoader()
     @Environment(FindModel.self) private var find: FindModel?
@@ -74,7 +78,7 @@ struct FileDiffView: View {
                             gutter: gutter,
                             style: style,
                             isSelected: isSelected(line),
-                            toggle: actions != nil && line.isChange ? { toggle(line) } : nil,
+                            selecting: selecting(line),
                             tokens: decorated?.tokens[line.id] ?? [],
                             changes: decorated?.changes[line.id] ?? [],
                             findRow: FindRow(group: findGroup, line: line.id)
@@ -184,21 +188,118 @@ struct FileDiffView: View {
         actions?.selection.wrappedValue.contains(line.id) ?? false
     }
 
+    /// How a line takes part in selecting, in a diff that can be staged.
+    private func selecting(_ line: FileDiff.Line) -> LineSelecting? {
+        guard actions != nil else { return nil }
+        let lines = lineFrames
+        return LineSelecting(
+            toggle: line.isChange ? { toggle(line) } : nil,
+            drag: { dragChanged(from: line, to: $0) },
+            endDrag: { _ in dragEnded(on: line) },
+            place: { lines.place(line.id, at: $0) }
+        )
+    }
+
     /// Adds a line to the selection or takes it out; with a shift-click,
     /// adds every changed line from the last one selected to this one.
     private func toggle(_ line: FileDiff.Line) {
         guard let selection = actions?.selection else { return }
         Task { await StageLinesTip.selected.donate() }
         if Platform.isExtendingSelection, let anchor, anchor != line.id {
-            let range = min(anchor, line.id)...max(anchor, line.id)
-            let lines = file.hunks.lazy.flatMap(\.lines).filter { $0.isChange && range.contains($0.id) }
-            selection.wrappedValue.formUnion(lines.map(\.id))
+            selection.wrappedValue.formUnion(changedLines(between: anchor, and: line.id))
         } else if selection.wrappedValue.contains(line.id) {
             selection.wrappedValue.remove(line.id)
         } else {
             selection.wrappedValue.insert(line.id)
         }
         anchor = line.id
+    }
+
+    /// Selects every changed line the drag has passed over, from the line
+    /// it began on, or deselects them when it began on a selected line.
+    /// Lines it passed and came back from are as they were before it.
+    private func dragChanged(from line: FileDiff.Line, to value: DragGesture.Value) {
+        guard let selection = actions?.selection else { return }
+        if drag == nil {
+            // With a pointer a click is a drag too, until it moves.
+            guard hypot(value.translation.width, value.translation.height) >= LineDrag.threshold else { return }
+            let deselects = line.isChange && selection.wrappedValue.contains(line.id)
+            drag = LineDrag(start: line.id, selects: !deselects, base: selection.wrappedValue)
+            Task { await StageLinesTip.selected.donate() }
+        }
+        guard let drag, let end = lineFrames.line(at: value.location.y, in: file) else { return }
+        let lines = changedLines(between: drag.start, and: end)
+        selection.wrappedValue = drag.selects ? drag.base.union(lines) : drag.base.subtracting(lines)
+        anchor = end
+    }
+
+    /// A drag that never moved far enough is a click.
+    private func dragEnded(on line: FileDiff.Line) {
+        if drag == nil, line.isChange {
+            toggle(line)
+        }
+        drag = nil
+    }
+
+    private func changedLines(between first: Int, and last: Int) -> Set<Int> {
+        let range = min(first, last)...max(first, last)
+        return Set(file.hunks.lazy.flatMap(\.lines).filter { $0.isChange && range.contains($0.id) }.map(\.id))
+    }
+}
+
+/// The coordinate space a diff's lines are placed in for selecting by
+/// drag: the content of the scroll view that holds them, which moves with
+/// it, so a line keeps its place while the diff scrolls. A diff that can be
+/// staged sits inside one.
+enum DiffLineSpace {
+    static var name: NamedCoordinateSpace { .named("DiffLines") }
+}
+
+/// How a row of a diff that can be staged takes part in selecting lines.
+private struct LineSelecting {
+    /// Selects or deselects the line; `nil` for a line that is not a change.
+    var toggle: (() -> Void)?
+    /// A drag that began on the line has moved, in `DiffLineSpace`.
+    var drag: (DragGesture.Value) -> Void
+    var endDrag: (DragGesture.Value) -> Void
+    /// Notes where the row was laid out, in `DiffLineSpace`.
+    var place: (CGRect) -> Void
+}
+
+/// A drag selecting lines: the line it began on, whether it selects or
+/// deselects, and what was selected before it.
+private struct LineDrag {
+    /// How far a pointer goes before a click becomes a drag.
+    static let threshold: CGFloat = 4
+
+    var start: Int
+    var selects: Bool
+    var base: Set<Int>
+}
+
+/// Where each line of a diff was laid out, by ID. Rows write it as they
+/// are placed; nothing observes it, so writing it redraws nothing.
+private final class LineFrames {
+    private var frames: [Int: CGRect] = [:]
+
+    func place(_ id: Int, at frame: CGRect) {
+        frames[id] = frame
+    }
+
+    /// The line of `file` at `y`, or the nearest to it of those laid out:
+    /// a drag over a hunk's header, or past the last line, ends on the line
+    /// next to it.
+    func line(at y: CGFloat, in file: FileDiff) -> Int? {
+        let last = file.hunks.last?.lines.last?.id ?? -1
+        var nearest: (id: Int, distance: CGFloat)?
+        for (id, frame) in frames where id <= last {
+            let distance = y < frame.minY ? frame.minY - y : y >= frame.maxY ? y - frame.maxY : 0
+            if distance == 0 { return id }
+            if nearest.map({ distance < $0.distance }) ?? true {
+                nearest = (id, distance)
+            }
+        }
+        return nearest?.id
     }
 }
 
@@ -246,8 +347,8 @@ private struct DiffLineView: View {
     var gutter: CGFloat
     var style: DiffTextStyle
     var isSelected: Bool
-    /// Selects or deselects the line, for a line that can be staged on its own.
-    var toggle: (() -> Void)?
+    /// How the line is selected, in a diff that can be staged.
+    var selecting: LineSelecting?
     var tokens: [SyntaxToken] = []
     /// The part of the line that differs from the line it replaced or was replaced by.
     var changes: [LineMark] = []
@@ -259,20 +360,22 @@ private struct DiffLineView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        if let toggle {
+        if let selecting {
             row
                 .contentShape(.rect)
-                .onTapGesture(perform: toggle)
-                .overlay(alignment: .leading) {
-                    if isSelected {
-                        Rectangle()
-                            .fill(.tint)
-                            .frame(width: 3)
-                    }
-                }
-                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-                .accessibilityHint("Selects the line for staging on its own")
-                .help("Click to select the line; shift-click to select up to it")
+                #if os(macOS)
+                // A click and a drag are one gesture, so that a drag ending
+                // on the line it began on does not click it as well.
+                .gesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: DiffLineSpace.name)
+                        .onChanged(selecting.drag)
+                        .onEnded(selecting.endDrag)
+                )
+                #else
+                .onTapGesture { selecting.toggle?() }
+                #endif
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: DiffLineSpace.name) } action: { selecting.place($0) }
+                .modifier(SelectableLine(isSelected: isSelected, toggle: selecting.toggle))
         } else {
             row
         }
@@ -280,11 +383,18 @@ private struct DiffLineView: View {
 
     private var row: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            number(line.oldNumber)
-            number(line.newNumber)
-            Text(marker)
-                .frame(width: 16)
-                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                number(line.oldNumber)
+                number(line.newNumber)
+                Text(marker)
+                    .frame(width: 16)
+                    .foregroundStyle(.secondary)
+            }
+            #if !os(macOS)
+            // A finger drags down the line numbers to select lines, and
+            // anywhere else to scroll.
+            .modifier(GutterDrag(selecting: selecting))
+            #endif
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundStyle(line.kind == .noNewline ? .secondary : .primary)
@@ -342,6 +452,56 @@ private struct DiffLineView: View {
         }
     }
 }
+
+/// The mark and what VoiceOver says of a changed line that can be selected.
+private struct SelectableLine: ViewModifier {
+    var isSelected: Bool
+    /// `nil` for a line that is not a change.
+    var toggle: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let toggle {
+            content
+                .overlay(alignment: .leading) {
+                    if isSelected {
+                        Rectangle()
+                            .fill(.tint)
+                            .frame(width: 3)
+                    }
+                }
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction(.default, toggle)
+                .accessibilityHint("Selects the line for staging on its own")
+                #if os(macOS)
+                .help("Click to select the line, shift-click to select up to it, or drag over lines to select them")
+                #endif
+        } else {
+            content
+        }
+    }
+}
+
+#if !os(macOS)
+/// Selecting lines by dragging down their numbers. A drag that starts on a
+/// line's text scrolls instead.
+private struct GutterDrag: ViewModifier {
+    var selecting: LineSelecting?
+
+    func body(content: Content) -> some View {
+        if let selecting {
+            content
+                .contentShape(.rect)
+                .gesture(
+                    DragGesture(minimumDistance: LineDrag.threshold, coordinateSpace: DiffLineSpace.name)
+                        .onChanged(selecting.drag)
+                        .onEnded(selecting.endDrag)
+                )
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 private extension FileDiff {
     /// Room for the longest line number in the file, `digit` wide a digit.

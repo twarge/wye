@@ -104,10 +104,16 @@ struct HistoryView: View {
                 selectionMenu(ids)
             }
             #endif
-            // The window follows changes on disk; iOS sees only some of them.
+            // Pulling the history down fetches: what is new is on the
+            // remotes. A fetch reads the repository again afterwards, which
+            // also catches changes on disk that iOS did not report.
             .refreshable {
                 model.checks.reload()
-                await model.refresh()
+                if model.hasRemotes, !model.isTransferring {
+                    await model.fetch()
+                } else {
+                    await model.refresh()
+                }
             }
             #if os(macOS)
             // Edit ▸ Copy while the list has focus: the selected commits' hashes.

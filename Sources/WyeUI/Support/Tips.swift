@@ -37,7 +37,7 @@ struct StageLinesTip: Tip {
 
     var title: Text { Text("Stage Line by Line") }
     var message: Text? {
-        Text("Select changed lines in a diff, then stage or discard only those from the menu of any of them.")
+        Text("Select changed lines in a diff, then stage or discard only those with the buttons above it.")
     }
     var image: Image? { Image(systemName: "text.line.first.and.arrowtriangle.forward") }
 
