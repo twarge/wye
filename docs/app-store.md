@@ -289,10 +289,9 @@ platform).
 - **Screenshots**, made from the app:
   - iPhone 6.9" display: 1320 × 2868 (or 1290 × 2796), portrait, 1–10.
   - iPad 13" display: 2064 × 2752 (or 2048 × 2732), 1–10.
-    The iPad shots in `docs/screenshots/` are still made by hand.
-  - `scripts/screenshots.sh` makes the iPhone shots (1206 × 2622, the
-    6.3" size) and the Mac ones (2480 × 1560), light and dark, in
-    `build/screenshots/capture/`.
+  - `scripts/screenshots.sh` makes the iPad shots (2064 × 2752, portrait),
+    the iPhone shots (1206 × 2622, the 6.3" size) and the Mac ones
+    (2480 × 1560), light and dark, in `build/screenshots/capture/`.
   - Mac: 16:10, 2880 × 1800 (or 2560 × 1600, 1440 × 900, 1280 × 800), 1–10.
 - **Description, keywords, promotional text** for each platform.
 - **Support URL** and **privacy policy URL**; a marketing URL is optional.
