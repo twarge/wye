@@ -49,7 +49,7 @@ private struct SetupPresenter: View {
     var body: some View {
         Color.clear
             .task {
-                guard !Setup.hasAsked else { return }
+                guard !Setup.hasAsked, !ScreenshotMode.isOn else { return }
                 Setup.hasAsked = true
                 isPresented = Setup.isNeeded
             }
