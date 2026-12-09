@@ -52,6 +52,8 @@ struct FileActions {
     /// Actions that do something rather than open a screen, such as the
     /// working copy's restoring a file to this version.
     var commands: [Command] = []
+    /// The file in the working copy, to open and reveal, where there is one.
+    var workingCopyFile: URL?
 
     /// The actions for a file a commit changed. A deleted file has no
     /// contents to view or blame there, only a history.
@@ -90,6 +92,9 @@ struct FileActionsMenuItems: View {
     var actions: FileActions
 
     var body: some View {
+        if let url = actions.workingCopyFile {
+            WorkingCopyFileButtons(url: url)
+        }
         ForEach(actions.items, id: \.self) { item in
             Button(item.title, systemImage: item.systemImage) { actions.open(item.route) }
         }

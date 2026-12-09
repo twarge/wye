@@ -147,6 +147,7 @@ private struct OpenFileButtons: View {
                     Platform.openWithDefaultApp(url)
                 }
                 .help("Open the file in the app the system uses for it")
+                OpenWithMenu(url: url)
             }
             Button("Quick Look", systemImage: "eye") {
                 model.fileRequests.quickLook = url
@@ -159,6 +160,37 @@ private struct OpenFileButtons: View {
                 Button(Platform.revealInFileBrowserTitle, systemImage: "folder") {
                     Platform.revealInFileBrowser(url)
                 }
+            }
+        }
+    }
+}
+
+/// The apps that can open a file, the one the system uses for it first.
+/// It asks for them only when the menu is built, not with the row.
+struct OpenWithMenu: View {
+    var url: URL
+
+    var body: some View {
+        Menu("Open With", systemImage: "arrow.up.forward.app") {
+            let apps = Platform.appsToOpen(url)
+            if let preferred = apps.preferred {
+                button(preferred)
+                if !apps.others.isEmpty {
+                    Divider()
+                }
+            }
+            ForEach(apps.others) { button($0) }
+        }
+    }
+
+    private func button(_ app: Platform.OpeningApp) -> some View {
+        Button {
+            Platform.open(url, with: app.url)
+        } label: {
+            if let icon = app.icon {
+                Label { Text(app.name) } icon: { icon }
+            } else {
+                Text(app.name)
             }
         }
     }
@@ -245,12 +277,13 @@ extension FileActions {
         var id: String { title }
     }
 
-    /// These actions with the working copy's on top: restoring the file,
-    /// copying its path, finding it on disk.
-    func adding(workingCopyCommandsFor file: FileDiff, in commitID: OID, model: RepositoryModel) -> FileActions {
+    /// These actions with the working copy's on top: opening the file and
+    /// finding it on disk, restoring it, copying its path.
+    @MainActor func adding(workingCopyCommandsFor file: FileDiff, in commitID: OID, model: RepositoryModel) -> FileActions {
         var actions = self
         guard !model.repository.isBare else { return actions }
         let path = file.path
+        actions.workingCopyFile = model.fileURL(for: path)
         if file.change != .deleted {
             actions.commands.append(Command(title: "Restore This Version to Working Copy", systemImage: "arrow.uturn.backward") {
                 Task { await model.requestRestore(path, from: commitID) }
@@ -262,17 +295,35 @@ extension FileActions {
         actions.commands.append(Command(title: "Copy Full Path", systemImage: "doc.on.doc") {
             Platform.copyToClipboard(model.fileURL(for: path).path)
         })
-        if Platform.canRevealFiles {
-            actions.commands.append(Command(title: Platform.revealInFileBrowserTitle, systemImage: "folder") {
-                let url = model.fileURL(for: path)
-                if FileManager.default.fileExists(atPath: url.path) {
-                    Platform.revealInFileBrowser(url)
-                } else {
-                    model.report(FileOperationError.sourceMissing(path))
-                }
-            })
-        }
         return actions
+    }
+}
+
+/// Open, Open With and Reveal for a commit's file as the working copy has
+/// it, offered only while it is on disk there.
+struct WorkingCopyFileButtons: View {
+    var url: URL
+
+    var body: some View {
+        if FileManager.default.fileExists(atPath: url.path) {
+            Section {
+                if Platform.canOpenFilesInOtherApps {
+                    Button("Open", systemImage: "arrow.up.forward.app") {
+                        Platform.openWithDefaultApp(url)
+                    }
+                    .help("Open the working copy’s file in the app the system uses for it")
+                    OpenWithMenu(url: url)
+                }
+                if Platform.sharesFilesToOpenThem {
+                    ShareLink("Share…", item: url)
+                }
+                if Platform.canRevealFiles {
+                    Button(Platform.revealInFileBrowserTitle, systemImage: "folder") {
+                        Platform.revealInFileBrowser(url)
+                    }
+                }
+            }
+        }
     }
 }
 

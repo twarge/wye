@@ -165,6 +165,47 @@ enum Platform {
         #endif
     }
 
+    /// An app that can open a file, for an Open With menu.
+    struct OpeningApp: Identifiable {
+        var url: URL
+        var name: String
+        var icon: Image?
+
+        var id: URL { url }
+    }
+
+    /// The apps that can open a file: the one the system uses for it, then
+    /// the others by name, as the Finder lists them. None where there is no
+    /// Open (`canOpenFilesInOtherApps`).
+    @MainActor static func appsToOpen(_ url: URL) -> (preferred: OpeningApp?, others: [OpeningApp]) {
+        #if os(macOS)
+        let workspace = NSWorkspace.shared
+        let preferredURL = workspace.urlForApplication(toOpen: url)
+        func app(_ appURL: URL) -> OpeningApp {
+            let name = (try? appURL.resourceValues(forKeys: [.localizedNameKey]))?.localizedName
+                ?? appURL.deletingPathExtension().lastPathComponent
+            let icon = workspace.icon(forFile: appURL.path)
+            icon.size = NSSize(width: 16, height: 16)
+            return OpeningApp(url: appURL, name: name.hasSuffix(".app") ? String(name.dropLast(4)) : name,
+                              icon: Image(nsImage: icon))
+        }
+        let others = workspace.urlsForApplications(toOpen: url)
+            .filter { $0.standardizedFileURL != preferredURL?.standardizedFileURL }
+            .map(app)
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return (preferredURL.map(app), others)
+        #else
+        return (nil, [])
+        #endif
+    }
+
+    /// Opens a file in the app given rather than the one the system picks.
+    @MainActor static func open(_ url: URL, with app: URL) {
+        #if os(macOS)
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        #endif
+    }
+
     /// What removing an untracked file is called: there is a Trash only on macOS.
     static var trashTitle: String {
         #if os(macOS)

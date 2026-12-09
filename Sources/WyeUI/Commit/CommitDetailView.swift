@@ -154,6 +154,9 @@ private struct CommitDetailContent: View {
                     scrollTarget = file.id
                     collapsed.remove(file.id)
                     mode = .changes
+                } actions: { file in
+                    FileActions(for: file, in: loaded.commit.id, open: open)
+                        .adding(workingCopyCommandsFor: file, in: loaded.commit.id, model: model)
                 }
                 .padding(.vertical, 8)
             }
@@ -333,10 +336,11 @@ private struct CommitDetailContent: View {
 }
 
 /// The files a commit changed, each with how it changed; choosing one shows
-/// its changes.
+/// its changes, and its menu has what the header of its diff has.
 private struct ChangedFileList: View {
     var files: [FileDiff]
     var choose: (FileDiff) -> Void
+    var actions: (FileDiff) -> FileActions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -366,6 +370,12 @@ private struct ChangedFileList: View {
                 }
                 .buttonStyle(.plain)
                 .help("Show the changes to this file")
+                .contextMenu {
+                    FileActionsMenuItems(actions: actions(file))
+                    if file.submodule == nil {
+                        DiffQuickLookButtons(old: file.oldItem, new: file.newItem)
+                    }
+                }
             }
         }
     }
