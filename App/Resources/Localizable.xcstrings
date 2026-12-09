@@ -1617,6 +1617,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Fetch every listed repository while Wye runs, and show on the repository list what came in" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Fetch from every remote, removing remote branches that were deleted. Option-click for options." : {
       "extractionState" : "manual",
       "generatesSymbol" : false

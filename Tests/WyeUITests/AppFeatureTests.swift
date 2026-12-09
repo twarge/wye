@@ -148,6 +148,23 @@ import WyeShared
         #expect(record == BackgroundFetchRecord(lastAttempt: now))
     }
 
+    @Test func fetchesAsSeldomAsOnceADay() {
+        #expect(BackgroundFetchInterval.fourHours.seconds == 4 * 60 * 60.0)
+        #expect(BackgroundFetchInterval.daily.seconds == 24 * 60 * 60.0)
+        #expect(BackgroundFetchInterval.fourHours.title == "Every 4 Hours")
+        #expect(BackgroundFetchInterval.daily.title == "Every Day")
+        #expect(BackgroundFetchInterval.thirtyMinutes.title == "Every 30 Minutes")
+        // Failures wait longer, but never longer than the interval chosen, where that is past the usual limit.
+        let daily = 24 * 60 * 60.0
+        var record = BackgroundFetchRecord()
+        for _ in 0..<3 {
+            record = BackgroundFetchPolicy.record(after: RemoteError.noRemotes, at: now, previous: record)
+        }
+        #expect(BackgroundFetchPolicy.nextAttempt(after: record, interval: daily) == now.addingTimeInterval(daily))
+        #expect(decide(BackgroundFetchRecord(lastAttempt: now.addingTimeInterval(-60 * 60)), interval: daily)
+                == .wait(until: now.addingTimeInterval(daily - 60 * 60)))
+    }
+
     @Test func leavesRemotesThatWantCredentialsAloneForADay() {
         let record = BackgroundFetchPolicy.record(
             after: RemoteError.credentialsRequired(host: "example.com", username: nil), at: now, previous: .init()

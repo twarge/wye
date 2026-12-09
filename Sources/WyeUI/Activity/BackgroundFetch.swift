@@ -112,8 +112,9 @@ enum BackgroundFetchPolicy {
 }
 
 /// Fetches the listed repositories by themselves while the app runs, as the
-/// Fetch setting says, and tells the user when new commits arrive for the
-/// checked-out branch.
+/// Fetch setting says, tells the user when new commits arrive for the
+/// checked-out branch, and has the list of repositories read each one again
+/// with what was fetched, and with how its checks stand now.
 @MainActor
 @Observable
 final class BackgroundFetcher {
@@ -149,6 +150,10 @@ final class BackgroundFetcher {
     }
 
     /// Fetches every repository whose turn has come, one at a time.
+    ///
+    /// - Parameter deadline: When to start no more fetches: the system's
+    ///   short time for a background refresh on iOS, in which the list of
+    ///   repositories is not read again. It is when the app comes back.
     func runDue(in library: RepositoryLibrary, deadline: Date = .distantFuture) async {
         guard !isRunning else { return }
         isRunning = true
@@ -169,11 +174,13 @@ final class BackgroundFetcher {
                 allowsExpensiveNetworks: FetchPreferences.fetchesOnExpensiveNetworks
             )
             guard decision == .fetch else { continue }
-            await fetch(bookmark, in: library, openModels: open)
+            await fetch(bookmark, in: library, openModels: open, readsReview: deadline == .distantFuture)
         }
     }
 
-    private func fetch(_ bookmark: RepositoryBookmark, in library: RepositoryLibrary, openModels: [RepositoryModel]) async {
+    private func fetch(
+        _ bookmark: RepositoryBookmark, in library: RepositoryLibrary, openModels: [RepositoryModel], readsReview: Bool
+    ) async {
         fetching = bookmark.id
         defer { fetching = nil }
         let access: RepositoryAccess
@@ -207,6 +214,9 @@ final class BackgroundFetcher {
         }
         for model in openModels {
             await model.refresh()
+        }
+        if readsReview {
+            await ReviewModel.shared.load(bookmark, from: library)
         }
         if fetched.newCommits > 0, let upstream = fetched.upstream {
             await FetchNotifications.post(

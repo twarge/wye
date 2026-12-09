@@ -28,6 +28,8 @@ enum BackgroundFetchInterval: Int, CaseIterable, Identifiable {
     case fifteenMinutes = 15
     case thirtyMinutes = 30
     case hourly = 60
+    case fourHours = 240
+    case daily = 1440
 
     var id: Self { self }
 
@@ -39,6 +41,8 @@ enum BackgroundFetchInterval: Int, CaseIterable, Identifiable {
         switch self {
         case .off: "Never"
         case .hourly: "Every Hour"
+        case .fourHours: "Every 4 Hours"
+        case .daily: "Every Day"
         default: "Every \(rawValue) Minutes"
         }
     }
@@ -64,6 +68,7 @@ struct RemoteSettingsSection: View {
                     Text(interval.title).tag(interval)
                 }
             }
+            .help("Fetch every listed repository while Wye runs, and show on the repository list what came in")
             Toggle("Also on Cellular and Low Data Networks", isOn: $onExpensiveNetworks)
                 .disabled(interval == .off)
             Picker("Pull By", selection: $pullMode) {
