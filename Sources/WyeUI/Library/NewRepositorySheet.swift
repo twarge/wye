@@ -39,6 +39,7 @@ struct NewRepositorySheet: View {
                     TextField("Initial Branch", text: $branch, prompt: Text(NewRepositoryPreferences.standardBranch))
                         .autocorrectionDisabled()
                         .noAutocapitalization()
+                        .branchNameInput($branch)
                     Toggle("Add a README", isOn: $addsReadme)
                     Picker("Ignore Files", selection: $ignoreTemplate) {
                         ForEach(IgnoreTemplate.allCases) { template in

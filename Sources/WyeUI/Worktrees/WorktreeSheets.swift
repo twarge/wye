@@ -49,6 +49,7 @@ struct AddWorktreeSheet: View {
                     TextField("Branch Name", text: $newBranch)
                         .autocorrectionDisabled()
                         .noAutocapitalization()
+                        .branchNameInput($newBranch)
                     LabeledContent("Starts At") {
                         Text(startingPoint?.abbreviated() ?? "Nothing to start from").font(.code)
                     }

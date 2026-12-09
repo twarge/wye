@@ -734,6 +734,7 @@ struct NewBranchSheet: View {
             Form {
                 TextField("Name", text: $name)
                     .autocorrectionDisabled()
+                    .branchNameInput($name)
                 LabeledContent("Starting Point") {
                     Text(startingPoint?.abbreviated() ?? "HEAD")
                         .font(.code)

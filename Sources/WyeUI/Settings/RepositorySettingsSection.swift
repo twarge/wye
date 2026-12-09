@@ -23,6 +23,7 @@ struct RepositorySettingsSection: View {
                     .multilineTextAlignment(.trailing)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
+                    .branchNameInput($defaultBranch)
             }
             if Platform.clonesIntoChosenFolder {
                 CloneLocationSettingsRow()

@@ -19,6 +19,7 @@ struct RenameBranchSheet: View {
         BranchingSheetForm(title: "Rename Branch", confirmTitle: "Rename", canConfirm: canRename, confirm: rename) {
             TextField("Name", text: $name)
                 .autocorrectionDisabled()
+                .branchNameInput($name)
         }
     }
 

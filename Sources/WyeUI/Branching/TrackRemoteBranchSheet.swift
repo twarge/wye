@@ -24,6 +24,7 @@ struct TrackRemoteBranchSheet: View {
                 TextField("Local Name", text: $name)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
+                    .branchNameInput($name)
                 Toggle("Check Out", isOn: $checksOut)
             } note: {
                 Text(footer)

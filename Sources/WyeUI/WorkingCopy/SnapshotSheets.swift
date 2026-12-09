@@ -43,6 +43,7 @@ struct StashBranchSheet: View {
                 TextField("Name", text: $name)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
+                    .branchNameInput($name)
             } note: {
                 Text(exists
                      ? "A branch named “\(trimmed)” already exists."

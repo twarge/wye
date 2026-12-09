@@ -42,6 +42,7 @@ struct PushRevisionSheet: View {
                 TextField("Remote Branch", text: $branch)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
+                    .branchNameInput($branch)
             } note: {
                 Text(footer)
             }
