@@ -1401,6 +1401,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Discard Folder Changes…" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Discard This Hunk?" : {
       "extractionState" : "manual",
       "generatesSymbol" : false

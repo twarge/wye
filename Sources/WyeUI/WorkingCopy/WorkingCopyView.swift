@@ -231,7 +231,7 @@ struct WorkingCopyView: View {
                 }
             }
         } message: { request in
-            Text(request.message)
+            Text(request.message + submoduleNote(for: request))
         }
         .confirmationDialog(
             pendingResolution?.title ?? "",
@@ -321,6 +321,15 @@ struct WorkingCopyView: View {
             Button(stagingTitle(for: row, selected: selected), systemImage: symbol) {
                 perform(StagingAction(from: row.side, paths: selected.paths(for: row)))
             }
+            if row.side == .unstaged {
+                Divider()
+                // Its unstaged files, or with the rows selected with it, theirs.
+                let discarded = selected.paths(for: row)
+                Button(selected.includes(row) ? "Discard Changes to \(discarded.count.formatted()) Files…" : "Discard Folder Changes…",
+                       systemImage: "trash", role: .destructive) {
+                    pendingDiscard = DiscardRequest(discarded, in: model.workingCopy.entries)
+                }
+            }
             Section {
                 // The folder as a whole, whichever section its row is in.
                 Button("Stash Folder…", systemImage: "archivebox") {
@@ -337,6 +346,15 @@ struct WorkingCopyView: View {
                 perform(StagingAction(from: row.side, paths: row.node.entries.map(\.path)))
             }
             .tint(.accentColor)
+        }
+        .swipeActions(edge: .trailing) {
+            if row.side == .unstaged {
+                // Not destructive in role, as a file's is not.
+                Button("Discard", systemImage: "trash") {
+                    pendingDiscard = DiscardRequest(row.node.entries.map(\.path), in: model.workingCopy.entries)
+                }
+                .tint(.red)
+            }
         }
     }
 
@@ -391,6 +409,22 @@ struct WorkingCopyView: View {
                     .tint(.red)
                 }
             }
+    }
+
+    /// What discarding does to the submodules among the files, which is
+    /// more than going back to the index: each is checked out again.
+    private func submoduleNote(for request: DiscardRequest) -> String {
+        let submodules = model.workingCopy.entries.filter { $0.submodule != nil && $0.unstaged != nil }.map(\.path)
+        let count = switch request {
+        case .all: submodules.count
+        case .file(let path, _): submodules.contains(path) ? 1 : 0
+        case .files(let paths, _): Set(paths).intersection(submodules).count
+        }
+        switch count {
+        case 0: return ""
+        case 1: return " The submodule returns to the commit recorded for it, and its own changes and untracked files are lost too. Commits on its branches are kept."
+        default: return " The submodules return to the commits recorded for them, and their own changes and untracked files are lost too. Commits on their branches are kept."
+        }
     }
 
     /// What a row's menu calls staging or unstaging: the row alone, or

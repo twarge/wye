@@ -297,6 +297,54 @@ import Testing
         change.commits.map { "\($0.isAdded ? ">" : "<") \($0.summary)" }
     }
 
+    @Test func discardingASubmoduleReturnsItToTheRecordedCommit() async throws {
+        let fixture = try SubmoduleFixture()
+        defer { fixture.remove() }
+        let lib = try fixture.makeLibrary("lib", commits: ["One", "Two", "Three"])
+        try fixture.main.submoduleGit("submodule", "--quiet", "add", lib.path, "lib")
+        try fixture.main.git("commit", "--quiet", "-m", "Add lib")
+        let recorded = try fixture.main.git("ls-files", "-s", "lib").split(separator: " ")[1]
+        let inner = Fixture(existing: fixture.main.url.appending(path: "lib", directoryHint: .isDirectory))
+
+        // Another commit checked out, a branch made there, a file changed
+        // and one added: everything git status counts against it.
+        try inner.git("checkout", "--quiet", "-b", "mine", "HEAD~2")
+        try inner.write("changed\n", to: "file.txt")
+        try inner.write("new\n", to: "folder/new.txt")
+        let mine = try inner.git("rev-parse", "HEAD")
+        #expect(try fixture.main.git("status", "--porcelain") == "M lib")
+
+        let repository = try fixture.main.open()
+        try await repository.discardChanges(in: ["lib"], untracked: .delete)
+
+        #expect(try fixture.main.git("status", "--porcelain").isEmpty)
+        #expect(try inner.git("rev-parse", "HEAD") == String(recorded))
+        #expect(try inner.git("status", "--porcelain").isEmpty)
+        #expect(!inner.fileExists("folder"))
+        // The branch it was on stays where it was, detached from as git
+        // submodule update leaves it.
+        #expect(try inner.git("rev-parse", "mine") == mine)
+        #expect(try inner.git("rev-parse", "--abbrev-ref", "HEAD") == "HEAD")
+    }
+
+    @Test func discardingASubmoduleOnTheRecordedCommitKeepsItsBranch() async throws {
+        let fixture = try SubmoduleFixture()
+        defer { fixture.remove() }
+        let lib = try fixture.makeLibrary("lib")
+        try fixture.main.submoduleGit("submodule", "--quiet", "add", lib.path, "lib")
+        try fixture.main.git("commit", "--quiet", "-m", "Add lib")
+        let inner = Fixture(existing: fixture.main.url.appending(path: "lib", directoryHint: .isDirectory))
+        try inner.write("changed\n", to: "file.txt")
+
+        // As the working copy's list gives it, among other files.
+        try fixture.main.write("changed\n", to: "README")
+        let repository = try fixture.main.open()
+        try await repository.discardAllChanges(untracked: .delete)
+
+        #expect(try fixture.main.git("status", "--porcelain").isEmpty)
+        #expect(try inner.git("rev-parse", "--abbrev-ref", "HEAD") == "main")
+    }
+
     @Test func cancellingAnAddLeavesNothingBehind() async throws {
         let fixture = try SubmoduleFixture()
         defer { fixture.remove() }
