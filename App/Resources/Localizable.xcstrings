@@ -1193,6 +1193,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Copied" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Copy" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -1234,6 +1238,10 @@
       "generatesSymbol" : false
     },
     "Copy into Repository" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
+    "Copy the link to this check" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
@@ -2698,10 +2706,6 @@
       "generatesSymbol" : false
     },
     "Open the working copy’s file in the app the system uses for it" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
-    "Open this commit’s checks on %@" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
