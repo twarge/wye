@@ -165,15 +165,6 @@ private func remote(_ name: String, at target: OID) -> Branch {
         #expect(failed("feature/login").sentence == "Checks failed on “feature/login”")
         #expect(failed("main", upstream: "origin/trunk").sentence == "Checks failed on “main”, at origin/trunk")
     }
-
-    @Test func totalsBranchesWithFailedChecks() {
-        #expect(ReviewTotals([review(failedChecks: [failed("main")])]).sentence == "1 branch with failed checks in 1 repository")
-        let totals = ReviewTotals([
-            review(failedChecks: [failed("main"), failed("topic")], ahead: 2), review(failedChecks: [failed("main")]), review()
-        ])
-        #expect(totals.failedChecks == 3)
-        #expect(totals.sentence == "2 unpushed commits and 3 branches with failed checks in 2 repositories")
-    }
 }
 
 /// The failed checks of branch tips: asked of recorded responses, with

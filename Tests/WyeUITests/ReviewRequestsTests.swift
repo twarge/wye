@@ -487,7 +487,6 @@ private final class CountingOfflineTransport: HTTPTransport {
         #expect(!listed.hasWork)
         #expect(listed.reviewRequests.map(\.reference) == ["#12"])
         #expect(listed.summary == "1 pull request to review")
-        #expect(ReviewTotals(model.needingAttention).sentence == "1 pull request to review in 1 repository")
 
         // Read again, it is listed from the start with what was last heard.
         await model.load(library.listedBookmarks, from: library)
@@ -571,7 +570,6 @@ private final class CountingOfflineTransport: HTTPTransport {
         #expect(!review.hasWork)
         #expect(review.needsAttention)
         #expect(review.summary == "checks failed on 2 branches")
-        #expect(ReviewTotals(Array(model.reviews.values)).sentence == "2 branches with failed checks in 1 repository")
 
         // Read again, it is shown from the start with what was last heard, and nobody is asked.
         await model.load(library.listedBookmarks, from: library)

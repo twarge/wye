@@ -140,34 +140,6 @@ private func staged(_ path: String, _ change: FileChange = .modified) -> StatusE
         #expect(item.matches(" hubot "))
         #expect(!item.matches("login"))
     }
-
-    @Test func totalsEveryReason() {
-        let totals = ReviewTotals([
-            review(entries: [modified("a"), modified("b")], ahead: 1, behind: 2),
-            review(otherBranches: [toPull("release", 4)]),
-            review(reviewRequests: [request(12), request(13)]),
-            review()
-        ])
-        #expect(totals.repositories == 3)
-        #expect(totals.files == 2)
-        #expect(totals.commits == 1)
-        #expect(totals.toPull == 6)
-        #expect(totals.reviewRequests == 2)
-        #expect(
-            totals.sentence
-                == "2 uncommitted files, 1 unpushed commit, 6 commits to pull and 2 pull requests to review in 3 repositories"
-        )
-        #expect(ReviewTotals([review(behind: 1)]).sentence == "1 commit to pull in 1 repository")
-        #expect(
-            ReviewTotals([review(behind: 1, reviewRequests: [request(7, kind: .gitlab)])]).sentence
-                == "1 commit to pull and 1 merge request to review in 1 repository"
-        )
-        // Pull requests and merge requests together go by the commoner name.
-        #expect(
-            ReviewTotals([review(reviewRequests: [request(7, kind: .gitlab)]), review(reviewRequests: [request(12)])]).sentence
-                == "2 pull requests to review in 2 repositories"
-        )
-    }
 }
 
 @Suite struct BranchToPullTests {

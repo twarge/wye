@@ -170,58 +170,6 @@ struct RepositoryReview: Identifiable, Hashable, Sendable, Codable {
     }
 }
 
-/// What the list of repositories totals at its top: "12 uncommitted files,
-/// 7 unpushed commits and 2 pull requests to review in 4 repositories".
-struct ReviewTotals: Hashable, Sendable {
-    var repositories = 0
-    var files = 0
-    /// Unpushed commits on the checked-out branches.
-    var commits = 0
-    /// Commits to pull, on the checked-out branches and the others.
-    var toPull = 0
-    /// Active branches whose checks failed.
-    var failedChecks = 0
-    var reviewRequests = 0
-    /// Whether every one of those is a GitLab merge request, to call them that.
-    private var saysMergeRequests = false
-
-    init(_ reviews: [RepositoryReview]) {
-        var kinds: Set<HostingKind> = []
-        for review in reviews where review.needsAttention {
-            repositories += 1
-            files += review.entries.count
-            commits += review.ahead
-            toPull += review.behind + review.otherBranches.reduce(0) { $0 + $1.behind }
-            failedChecks += review.failedChecks.count
-            reviewRequests += review.reviewRequests.count
-            kinds.formUnion(review.reviewRequests.map(\.kind))
-        }
-        saysMergeRequests = kinds == [.gitlab]
-    }
-
-    var sentence: String {
-        guard repositories > 0 else { return "Everything is committed, pushed and up to date." }
-        var parts: [String] = []
-        if files > 0 { parts.append(RepositoryReview.count(files, "uncommitted file")) }
-        if commits > 0 { parts.append(RepositoryReview.count(commits, "unpushed commit")) }
-        if toPull > 0 { parts.append(RepositoryReview.count(toPull, "commit") + " to pull") }
-        if failedChecks > 0 {
-            parts.append((failedChecks == 1 ? "1 branch" : "\(failedChecks) branches") + " with failed checks")
-        }
-        if reviewRequests > 0 {
-            parts.append(RepositoryReview.count(reviewRequests, saysMergeRequests ? "merge request" : "pull request") + " to review")
-        }
-        let work = parts.isEmpty ? "Unpublished branches" : Self.list(parts)
-        return "\(work) in \(repositories) \(repositories == 1 ? "repository" : "repositories")"
-    }
-
-    /// "a", "a and b", "a, b and c".
-    private static func list(_ parts: [String]) -> String {
-        guard let last = parts.last, parts.count > 1 else { return parts.first ?? "" }
-        return parts.dropLast().joined(separator: ", ") + " and " + last
-    }
-}
-
 /// Reads every listed repository for the list of repositories: a few at a
 /// time, off the main thread, each shown as soon as it is read. Each
 /// repository's hosting services are asked, meanwhile and a few at a time,
@@ -300,8 +248,7 @@ final class ReviewModel {
     }
 
     /// Whether each of these repositories has been read, in this run or,
-    /// as kept from it, an earlier one: what the list says of them all
-    /// together then stands on something.
+    /// as kept from it, an earlier one.
     func knows(_ ids: [UUID]) -> Bool {
         hasLoaded || ids.allSatisfy { reviews[$0] != nil || missing.contains($0) }
     }

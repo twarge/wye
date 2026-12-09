@@ -98,19 +98,6 @@ private func commit(_ id: OID, _ summary: String, parents: [OID] = []) -> Commit
         #expect(!review("detached", branch: nil, upstream: nil).hasWork)
     }
 
-    @Test func totalsOnlyRepositoriesWithWork() {
-        let totals = ReviewTotals([
-            review("a", files: ["x", "y"]), review("b", ahead: 3), review("c"), review("d", files: ["z"], ahead: 1)
-        ])
-        #expect(totals.repositories == 3)
-        #expect(totals.files == 3)
-        #expect(totals.commits == 4)
-        #expect(totals.sentence == "3 uncommitted files and 4 unpushed commits in 3 repositories")
-        #expect(ReviewTotals([review("c")]).sentence == "Everything is committed, pushed and up to date.")
-        #expect(ReviewTotals([review("a", files: ["x"])]).sentence == "1 uncommitted file in 1 repository")
-        #expect(ReviewTotals([review("u", upstream: nil)]).sentence == "Unpublished branches in 1 repository")
-    }
-
     @Test func searchesNamesBranchesFilesAndCommits() {
         let item = review("Horizontal", branch: "topic", files: ["Sources/View.swift"], commits: [commit(oidA, "Fix the crash")])
         #expect(item.matches(""))

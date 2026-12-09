@@ -46,11 +46,6 @@ struct RepositoryList: View {
         List {
             if query.isEmpty {
                 FilesLocationOffer()
-                if let totals = model.totals(of: library.listedBookmarks) {
-                    Section {
-                        ReviewTotalsRow(totals: totals)
-                    }
-                }
             }
             ForEach(sections) { section in
                 if section.group == nil, !folders.isEmpty {
@@ -369,16 +364,6 @@ extension ReviewModel {
         return bookmark.name.localizedStandardContains(query)
             || library.path(of: bookmark)?.localizedStandardContains(query) == true
             || reviews[bookmark.id]?.matches(query) == true
-    }
-
-    /// What the list totals at its top: what wants looking at, or, once
-    /// every repository has been read, now or in an earlier run, that
-    /// nothing does. Nothing while that is not known yet, or with no
-    /// repository to say it of.
-    func totals(of listed: [RepositoryBookmark]) -> ReviewTotals? {
-        let totals = ReviewTotals(Array(reviews.values))
-        if totals.repositories > 0 { return totals }
-        return !listed.isEmpty && knows(listed.map(\.id)) ? totals : nil
     }
 }
 

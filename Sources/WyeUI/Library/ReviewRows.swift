@@ -1,20 +1,6 @@
 import GitKit
 import SwiftUI
 
-/// What wants looking at across every listed repository, at the top of
-/// their list: everything not yet committed or pushed, which would be lost
-/// with this device, and what waits elsewhere, to be pulled, to be fixed or
-/// to be reviewed. Or that there is nothing, once every repository is read.
-struct ReviewTotalsRow: View {
-    var totals: ReviewTotals
-
-    var body: some View {
-        Label(totals.sentence, systemImage: totals.repositories > 0 ? "tray.full" : "checkmark.seal")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-    }
-}
-
 /// What a repository's row folds away: its changed files and the commits to
 /// push, then what waits elsewhere: the commits to pull, on its branch and
 /// on others, the branches whose checks failed, and the pull requests to
