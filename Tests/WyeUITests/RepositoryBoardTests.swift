@@ -43,6 +43,19 @@ import Testing
         #expect(BoardColumn.of(try review(reviewRequests: true), isMissing: false) == .checksAndReviews)
     }
 
+    @Test func aColumnListsTheMostRecentlyPushedFirst() {
+        let now = Date.now
+        let pushed: [String: Date] = [
+            "old": now.addingTimeInterval(-3 * 24 * 60 * 60), "new": now, "middle": now.addingTimeInterval(-60 * 60),
+        ]
+        let bookmarks = ["beta", "old", "alpha", "new", "middle"].map { name in
+            RepositoryBookmark(name: name, location: .documents(name))
+        }
+        let sorted = BoardColumn.sortedByLastPush(bookmarks) { pushed[$0.name] }
+        // Never pushed, or not read yet: after the rest, by name.
+        #expect(sorted.map(\.name) == ["new", "middle", "old", "alpha", "beta"])
+    }
+
     @Test func oneNotReadOrGoneIsUnknown() throws {
         #expect(BoardColumn.of(nil, isMissing: false) == .unknown)
         #expect(BoardColumn.of(try review(files: 1), isMissing: true) == .unknown)

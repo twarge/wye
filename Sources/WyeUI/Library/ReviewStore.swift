@@ -27,7 +27,7 @@ struct CachedFile<Value: Codable & Sendable>: Sendable {
 struct SavedReviews: Codable, Sendable {
     /// Raised when a review is saved differently: an older file is then
     /// left unread, and the repositories are simply read.
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     var version = SavedReviews.currentVersion
     var reviews: [RepositoryReview]

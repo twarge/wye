@@ -148,6 +148,22 @@ import Testing
         #expect(await !reports.value.isEmpty)
     }
 
+    @Test func theRemoteBranchsReflogSaysWhenItWasLastPushed() async throws {
+        defer { remove() }
+        let repository = try local.open()
+        // Someone else's push, fetched here, is not one from here.
+        try otherCommitAndPush("b.txt", "other\n", message: "Other")
+        try await repository.fetch(remote: "origin")
+        #expect(await repository.lastPush(to: ["refs/remotes/origin/main"]) == nil)
+        try local.git("merge", "--quiet", "--ff-only", "origin/main")
+        try local.commit("a.txt", "two\n", message: "Second")
+        // The reflog keeps whole seconds.
+        let before = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down))
+        _ = try await repository.push()
+        let pushed = try #require(await repository.lastPush(to: ["refs/remotes/origin/main", "refs/remotes/origin/gone"]))
+        #expect(pushed >= before && pushed <= .now)
+    }
+
     @Test func firstPushPublishesTheBranchAndSetsItsUpstream() async throws {
         defer { remove() }
         try local.git("checkout", "--quiet", "-b", "topic")

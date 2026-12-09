@@ -389,6 +389,28 @@ private final class CountingOfflineTransport: HTTPTransport {
         #expect(read.remotes.map(\.name) == ["origin"])
     }
 
+    @Test func saysWhenSomethingLastReachedAnUpstream() async throws {
+        let scratch = try await Scratch()
+        defer { scratch.remove() }
+        // Cloned, never pushed from here: as of the newest commit the upstreams have.
+        let tip = try #require(try await scratch.work.head().target)
+        let committed = await scratch.work.commitDates(of: [tip])[tip]
+        var review = try await ReviewModel.read(at: scratch.workURL, id: UUID(), name: "work").review
+        #expect(review.lastPushed != nil)
+        #expect(review.lastPushed == committed)
+        // Pushed from here, an hour later: as of the push. The remote here
+        // is not bare, which libgit2 does not push to, so the reflog is
+        // written as a push writes it.
+        let pushed = try #require(committed).addingTimeInterval(60 * 60)
+        let log = scratch.workURL.appending(path: ".git/logs/refs/remotes/origin/topic")
+        try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let line = "\(tip.hex) \(tip.hex) Test Author <author@example.com> \(Int(pushed.timeIntervalSince1970)) +0000\tupdate by push\n"
+        let earlier = (try? Data(contentsOf: log)) ?? Data()
+        try (earlier + Data(line.utf8)).write(to: log)
+        review = try await ReviewModel.read(at: scratch.workURL, id: UUID(), name: "work").review
+        #expect(review.lastPushed == pushed)
+    }
+
     @Test func readsCommitsToPullAsOfTheLastFetch() async throws {
         let scratch = try await Scratch()
         defer { scratch.remove() }

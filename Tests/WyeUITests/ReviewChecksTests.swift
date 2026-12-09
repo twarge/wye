@@ -236,6 +236,18 @@ private func remote(_ name: String, at target: OID) -> Branch {
         #expect(query.contains(#"c3: object(oid: "\#(oid("d").hex)")"#))
     }
 
+    @Test func reportsTheTipsThatPassedApartFromTheOnesThatFailed() async throws {
+        try signIn()
+        stub.on("POST", "/graphql", json: Self.rollups("FAILURE", "SUCCESS", "PENDING", nil, "SUCCESS"))
+        let tips = [tip("main", "a"), tip("topic", "b"), tip("running", "c"), tip("quiet", "d"), tip("release", "e")]
+        let heard = try #require(await checks().heardChecks(for: origin(), tips: tips))
+        #expect(heard.failed.map(\.branch) == ["main"])
+        #expect(heard.passed == [
+            PassedCheck(branch: "topic", commit: oid("b")), PassedCheck(branch: "release", commit: oid("e")),
+        ])
+        #expect(stub.requests.count == 1)
+    }
+
     @Test func keepsAnAnswerUntilItAges() async throws {
         try signIn()
         stub.on("POST", "/graphql", json: Self.rollups("FAILURE"), once: true)

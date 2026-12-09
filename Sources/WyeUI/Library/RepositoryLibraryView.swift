@@ -21,7 +21,7 @@ struct RepositoryLibraryView: View {
             Group {
                 switch layout {
                 case .list: RepositoryList(query: query, order: order, open: open, nameGroup: nameGroup)
-                case .board: RepositoryBoard(query: query, order: order, open: open, nameGroup: nameGroup)
+                case .board: RepositoryBoard(query: query, open: open, nameGroup: nameGroup)
                 }
             }
             .overlay {
@@ -115,14 +115,17 @@ struct RepositoryLibraryView: View {
                 ToolbarItem(placement: .secondaryAction) {
                     layoutPicker
                 }
-                ToolbarItem(placement: .secondaryAction) {
-                    Menu("Sort By", systemImage: "arrow.up.arrow.down") {
-                        Picker("Sort By", selection: $order) {
-                            ForEach(RepositoryListOrder.allCases) { order in
-                                Text(order.title).tag(order)
+                // The board's columns list the most recently pushed first.
+                if layout == .list {
+                    ToolbarItem(placement: .secondaryAction) {
+                        Menu("Sort By", systemImage: "arrow.up.arrow.down") {
+                            Picker("Sort By", selection: $order) {
+                                ForEach(RepositoryListOrder.allCases) { order in
+                                    Text(order.title).tag(order)
+                                }
                             }
+                            .pickerStyle(.inline)
                         }
-                        .pickerStyle(.inline)
                     }
                 }
                 ToolbarItem(placement: .secondaryAction) {

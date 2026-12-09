@@ -69,6 +69,17 @@ struct BranchTip: Hashable, Sendable {
         return commits
     }
 
+    /// The commit each local branch's upstream is at, by the upstream's
+    /// name: `origin/main`. Upstreams gone from the remote are left out.
+    static func upstreamCommits(in snapshot: RepositorySnapshot) -> [String: OID] {
+        let pushed = pushedCommits(in: snapshot)
+        var commits: [String: OID] = [:]
+        for branch in snapshot.branches where !branch.isRemote {
+            if let name = branch.upstream?.name, let commit = pushed[name] { commits[name] = commit }
+        }
+        return commits
+    }
+
     /// Each remote branch's commit, by the branch's name: `origin/main`. A
     /// snapshot lists remote branches under their remotes.
     private static func pushedCommits(in snapshot: RepositorySnapshot) -> [String: OID] {
@@ -100,14 +111,33 @@ struct FailedCheck: Identifiable, Hashable, Sendable, Codable {
     }
 }
 
-/// Whether the checks of active branches' tips failed, for the repository
-/// list: asked of each repository's hosting services, every tip of a
-/// repository in one request, and kept for as long as an answer of its kind
-/// stands, so that reading the repositories again does not ask again.
+/// An active branch whose newest pushed commit passed its checks.
+struct PassedCheck: Identifiable, Hashable, Sendable, Codable {
+    /// The branch as people write it: `main`.
+    var branch: String
+    /// The commit the checks ran for.
+    var commit: OID
+
+    var id: String { branch }
+}
+
+/// What the checks of a repository's active branches came to: the tips
+/// that failed, and those that passed. A tip whose checks still run, or
+/// that has none, is in neither.
+struct BranchChecks: Hashable, Sendable {
+    var failed: [FailedCheck] = []
+    var passed: [PassedCheck] = []
+}
+
+/// Whether the checks of active branches' tips failed or passed, for the
+/// repository list: asked of each repository's hosting services, every tip
+/// of a repository in one request, and kept for as long as an answer of its
+/// kind stands, so that reading the repositories again does not ask again.
 /// Several listed folders of one repository share its answers.
 ///
-/// Only failures are shown, but every answer is kept: a tip whose checks
-/// passed, or that has none, is not asked about again until that ages.
+/// Failures and passes are shown, but every answer is kept: a tip whose
+/// checks still run, or that has none, is not asked about again until that
+/// ages.
 @MainActor
 final class ReviewChecks {
     static var shared: ReviewChecks { ReviewRequests.shared.checks }
@@ -153,15 +183,15 @@ final class ReviewChecks {
     ///
     /// - Parameter asksAgain: Whether to ask whatever was heard lately.
     func failedChecks(for remotes: [Remote], tips: [BranchTip], asksAgain: Bool = false) async -> [FailedCheck] {
-        await heardFailedChecks(for: remotes, tips: tips, asksAgain: asksAgain) ?? []
+        await heardChecks(for: remotes, tips: tips, asksAgain: asksAgain)?.failed ?? []
     }
 
-    /// The same, but `nil` where there are services to ask and none of
-    /// them has answered about any of these tips in this run: what the
-    /// list kept of them from an earlier run then stands, as an answer
-    /// kept here would.
-    func heardFailedChecks(for remotes: [Remote], tips: [BranchTip], asksAgain: Bool = false) async -> [FailedCheck]? {
-        guard !tips.isEmpty else { return [] }
+    /// The tips whose checks failed and those whose checks passed, but
+    /// `nil` where there are services to ask and none of them has answered
+    /// about any of these tips in this run: what the list kept of them from
+    /// an earlier run then stands, as an answer kept here would.
+    func heardChecks(for remotes: [Remote], tips: [BranchTip], asksAgain: Bool = false) async -> BranchChecks? {
+        guard !tips.isEmpty else { return BranchChecks() }
         let sources = await sources(for: remotes)
         for source in sources {
             await refresh(source, tips: tips, asksAgain: asksAgain)
@@ -170,14 +200,20 @@ final class ReviewChecks {
             tips.contains { kept[source.key]?[$0.commit] != nil }
         }
         guard isHeard else { return nil }
-        return tips.compactMap { tip in
+        var checks = BranchChecks()
+        for tip in tips {
+            let statuses = sources.map { kept[$0.key]?[tip.commit]?.status }
             // Failed on any of them: a commit can be on a fork and on the repository it came from.
-            guard let source = sources.first(where: { kept[$0.key]?[tip.commit]?.status == .failure }) else { return nil }
-            return FailedCheck(
-                branch: tip.branch, upstream: tip.upstream, commit: tip.commit,
-                webURL: source.hosted.url(forChecksOf: tip.commit)
-            )
+            if let index = statuses.firstIndex(of: .failure) {
+                checks.failed.append(FailedCheck(
+                    branch: tip.branch, upstream: tip.upstream, commit: tip.commit,
+                    webURL: sources[index].hosted.url(forChecksOf: tip.commit)
+                ))
+            } else if statuses.contains(.success), !statuses.contains(.pending) {
+                checks.passed.append(PassedCheck(branch: tip.branch, commit: tip.commit))
+            }
         }
+        return checks
     }
 
     /// The repositories to ask for a folder's remotes: each one on a

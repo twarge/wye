@@ -72,8 +72,17 @@ struct RepositoryReview: Identifiable, Hashable, Sendable, Codable {
     /// as the repository's hosting services last said. Empty until they
     /// answer, and where no account is signed in.
     var failedChecks: [FailedCheck] = []
+    /// The active branches whose newest pushed commits passed their checks,
+    /// where none failed or still runs on another service, as the
+    /// repository's hosting services last said.
+    var passedChecks: [PassedCheck] = []
     /// The commit `HEAD` is detached at, abbreviated; `nil` on a branch.
     var detachedAt: String? = nil
+    /// When something last reached the upstream of one of its branches:
+    /// pushed from here, as the reflogs say, or committed, by the newest
+    /// commit the upstreams have as of the last fetch. `nil` when no
+    /// branch has an upstream.
+    var lastPushed: Date? = nil
 
     /// A branch with commits and a remote to publish to, but no upstream.
     var isUnpublished: Bool {
@@ -426,6 +435,7 @@ final class ReviewModel {
             // Only of commits that are still tips: a push moves a branch on.
             let commits = Set(reading.tips.map(\.commit))
             reading.review.failedChecks = heard.failedChecks.filter { commits.contains($0.commit) }
+            reading.review.passedChecks = heard.passedChecks.filter { commits.contains($0.commit) }
         }
         set(reading.review, for: id)
         remotes[id] = reading.remotes
@@ -478,21 +488,23 @@ final class ReviewModel {
     }
 
     /// Asks a repository's hosting services how the checks of its active
-    /// branches' tips stand, and shows the ones that failed.
+    /// branches' tips stand, and shows the ones that failed and passed.
     private func lookUpChecks(for id: UUID, asksAgain: Bool) async {
         guard let remotes = remotes[id], let tips = tips[id], !remotes.isEmpty, !tips.isEmpty else {
-            show([], for: id)
+            show(BranchChecks(), for: id)
             return
         }
-        guard let failed = await checks.heardFailedChecks(for: remotes, tips: tips, asksAgain: asksAgain) else { return }
+        guard let heard = await checks.heardChecks(for: remotes, tips: tips, asksAgain: asksAgain) else { return }
         // Not shown where the repository's remotes or branches changed while it was asked.
         guard !Task.isCancelled, self.remotes[id] == remotes, self.tips[id] == tips else { return }
-        show(failed, for: id)
+        show(heard, for: id)
     }
 
-    private func show(_ failed: [FailedCheck], for id: UUID) {
-        guard var review = reviews[id], review.failedChecks != failed else { return }
-        review.failedChecks = failed
+    private func show(_ checks: BranchChecks, for id: UUID) {
+        guard var review = reviews[id],
+              review.failedChecks != checks.failed || review.passedChecks != checks.passed else { return }
+        review.failedChecks = checks.failed
+        review.passedChecks = checks.passed
         set(review, for: id)
     }
 
@@ -548,21 +560,26 @@ final class ReviewModel {
         case .detached(let commit):
             detachedAt = commit.abbreviated()
         }
+        // Only where each remote is: its branches are not needed to ask its service.
+        let remotes = snapshot.remotes.map { Remote(name: $0.name, url: $0.url, branches: []) }
+        // Tips are only worth working out where there is a service to ask;
+        // the upstreams' commits are dated anyway, for when one was pushed.
+        let hasService = !HostingTarget.targets(for: remotes).isEmpty
+        let upstreams = BranchTip.upstreamCommits(in: snapshot)
+        let dates = await repository.commitDates(
+            of: hasService ? BranchTip.commitsToDate(in: snapshot) : Set(upstreams.values)
+        )
+        let tips = hasService ? BranchTip.active(in: snapshot, layout: layout, dates: dates) : []
+        let pushed = await repository.lastPush(to: upstreams.keys.map { "refs/remotes/" + $0 })
+        let committed = upstreams.values.compactMap { dates[$0] }
         let review = RepositoryReview(
             id: id, name: name, branch: branch, upstream: head?.upstream?.name,
             hasRemote: !snapshot.remotes.isEmpty, entries: entries, commits: commits,
             ahead: head?.upstream?.ahead ?? 0, behind: head?.upstream?.behind ?? 0,
             lastModified: lastModified(of: entries, in: url),
-            otherBranches: BranchToPull.others(in: snapshot), detachedAt: detachedAt
+            otherBranches: BranchToPull.others(in: snapshot), detachedAt: detachedAt,
+            lastPushed: (committed + [pushed].compactMap(\.self)).max()
         )
-        // Only where each remote is: its branches are not needed to ask its service.
-        let remotes = snapshot.remotes.map { Remote(name: $0.name, url: $0.url, branches: []) }
-        // Tips are only worth working out where there is a service to ask.
-        var tips: [BranchTip] = []
-        if !HostingTarget.targets(for: remotes).isEmpty {
-            let dates = await repository.commitDates(of: BranchTip.commitsToDate(in: snapshot))
-            tips = BranchTip.active(in: snapshot, layout: layout, dates: dates)
-        }
         let status = RepositoryStatusSummary(snapshot: snapshot, hasUncommittedChanges: !entries.isEmpty, id: id, name: name)
         return Reading(review: review, remotes: remotes, tips: tips, status: status)
     }

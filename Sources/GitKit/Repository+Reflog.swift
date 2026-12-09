@@ -36,4 +36,31 @@ extension Repository {
             )
         }
     }
+
+    /// When a push from here last moved any of these references, as their
+    /// reflogs recorded it: a push writes "update by push" in the reflog of
+    /// each remote branch it moves, from git and libgit2 alike. `nil` when
+    /// none was pushed to while its reflog still keeps the entry.
+    ///
+    /// - Parameter references: Full names: `refs/remotes/origin/main`.
+    public func lastPush(to references: some Sequence<String>) -> Date? {
+        var latest: Date?
+        for name in references {
+            var reflog: OpaquePointer?
+            guard git_reflog_read(&reflog, pointer, name) == 0 else { continue }
+            defer { git_reflog_free(reflog) }
+            // Latest first, so the first a push wrote is this reference's newest.
+            for index in 0..<git_reflog_entrycount(reflog) {
+                guard let entry = git_reflog_entry_byindex(reflog, index),
+                      let message = git_reflog_entry_message(entry),
+                      strncmp(message, "update by push", 14) == 0 else { continue }
+                if let committer = git_reflog_entry_committer(entry) {
+                    let date = Date(timeIntervalSince1970: TimeInterval(committer.pointee.when.time))
+                    latest = max(latest ?? date, date)
+                }
+                break
+            }
+        }
+        return latest
+    }
 }

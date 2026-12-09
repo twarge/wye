@@ -51,6 +51,19 @@ enum BoardColumn: String, CaseIterable, Identifiable, Sendable {
 
     var id: Self { self }
 
+    /// The repositories as each column lists them: the most recently pushed
+    /// first, then those never pushed, or not read yet, by name.
+    static func sortedByLastPush(
+        _ bookmarks: [RepositoryBookmark], lastPushed: (RepositoryBookmark) -> Date?
+    ) -> [RepositoryBookmark] {
+        bookmarks.map { ($0, lastPushed($0) ?? .distantPast) }
+            .sorted { lhs, rhs in
+                if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+                return lhs.0.name.localizedStandardCompare(rhs.0.name) == .orderedAscending
+            }
+            .map(\.0)
+    }
+
     /// The column a repository stands in: the first of its reasons to be
     /// looked at, in the order its work goes. Changes come before the
     /// commits they will make, those before what there is to pull, and
@@ -111,12 +124,12 @@ enum BoardColumn: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// The repositories as a board: a column for each stage their work is at,
-/// each repository a card in the first that applies. A card says how much
-/// is waiting, not which files or commits: the repository's own window is
-/// for those, and a card opens it. Only what a search names is shown.
+/// each repository a card in the first that applies, the most recently
+/// pushed first. A card says how much is waiting, not which files or
+/// commits: the repository's own window is for those, and a card opens it.
+/// Only what a search names is shown.
 struct RepositoryBoard: View {
     var query: String
-    var order: RepositoryListOrder
     var open: (RepositoryBookmark) -> Void
     /// Asks for a group's name, for a card's Move to Group menu.
     var nameGroup: (GroupNaming) -> Void
@@ -134,11 +147,10 @@ struct RepositoryBoard: View {
     /// - Parameter model: What reads the repositories and asks their
     ///   services: the app's one, which the list shows too.
     init(
-        query: String, order: RepositoryListOrder, open: @escaping (RepositoryBookmark) -> Void,
+        query: String, open: @escaping (RepositoryBookmark) -> Void,
         nameGroup: @escaping (GroupNaming) -> Void, model: ReviewModel = .shared
     ) {
         self.query = query
-        self.order = order
         self.open = open
         self.nameGroup = nameGroup
         _model = State(initialValue: model)
@@ -147,29 +159,22 @@ struct RepositoryBoard: View {
     var body: some View {
         let columns = self.columns
         let columnWidth = self.columnWidth(count: columns.count)
-        VStack(alignment: .leading, spacing: 0) {
-            if query.isEmpty, let totals = model.totals(of: library.listedBookmarks) {
-                ReviewTotalsRow(totals: totals)
-                    .padding(.horizontal, Self.margin)
-                    .padding(.top, 8)
-            }
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: Self.spacing) {
-                    ForEach(columns, id: \.column) { entry in
-                        BoardColumnView(column: entry.column, count: entry.bookmarks.count) {
-                            ForEach(entry.bookmarks) { bookmark in
-                                card(bookmark)
-                            }
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: Self.spacing) {
+                ForEach(columns, id: \.column) { entry in
+                    BoardColumnView(column: entry.column, count: entry.bookmarks.count) {
+                        ForEach(entry.bookmarks) { bookmark in
+                            card(bookmark)
                         }
-                        .frame(width: columnWidth)
                     }
+                    .frame(width: columnWidth)
                 }
-                .padding(Self.margin)
-                .scrollTargetLayout()
             }
-            .scrollTargetBehavior(.viewAligned)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .padding(Self.margin)
+            .scrollTargetLayout()
         }
+        .scrollTargetBehavior(.viewAligned)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .dropDestination(for: URL.self) { urls, _ in actions.drop(urls, into: nil, in: library) }
         .overlay {
             if !query.isEmpty, columns.allSatisfy(\.bookmarks.isEmpty) {
@@ -179,11 +184,11 @@ struct RepositoryBoard: View {
         .readsRepositories(model)
     }
 
-    /// Every column, with the repositories the search names in it, in the
-    /// order the list sorts them; the unknown one only when it holds one.
+    /// Every column, with the repositories the search names in it, the most
+    /// recently pushed first; the unknown one only when it holds one.
     private var columns: [(column: BoardColumn, bookmarks: [RepositoryBookmark])] {
         let matching = library.listedBookmarks.filter { model.matches($0, query: query, in: library) }
-        let sorted = order.sorted(matching)
+        let sorted = BoardColumn.sortedByLastPush(matching) { model.reviews[$0.id]?.lastPushed }
         let byColumn = Dictionary(grouping: sorted) { bookmark in
             BoardColumn.of(model.reviews[bookmark.id], isMissing: model.missing.contains(bookmark.id))
         }
@@ -371,18 +376,24 @@ private struct RepositoryCard: View {
         }
     }
 
-    /// What stands out at the card's top: that checks failed, how many pull
-    /// requests wait for review, and how many commits there are to pull.
+    /// What stands out at the card's top: that checks failed or, where
+    /// none did, passed, how many pull requests wait for review, and how
+    /// many commits there are to pull.
     @ViewBuilder
     private func marks(_ review: RepositoryReview) -> some View {
         HStack(spacing: 8) {
             if !review.failedChecks.isEmpty {
-                let branches = review.failedChecks.count == 1
-                    ? "“\(review.failedChecks[0].branch)”" : "\(review.failedChecks.count) branches"
+                let branches = Self.branches(review.failedChecks.map(\.branch))
                 Image(systemName: CheckStatus.failure.symbol)
                     .foregroundStyle(CheckStatus.failure.color)
                     .accessibilityLabel("Checks failed on \(branches)")
                     .help("Checks failed on \(branches)")
+            } else if !review.passedChecks.isEmpty {
+                let branches = Self.branches(review.passedChecks.map(\.branch))
+                Image(systemName: CheckStatus.success.symbol)
+                    .foregroundStyle(CheckStatus.success.color)
+                    .accessibilityLabel("Checks passed on \(branches)")
+                    .help("Checks passed on \(branches)")
             }
             if !review.reviewRequests.isEmpty {
                 let count = review.reviewRequests.count
@@ -401,5 +412,10 @@ private struct RepositoryCard: View {
         }
         .font(.callout.monospacedDigit())
         .labelStyle(.titleAndIcon)
+    }
+
+    /// One branch by its name, several by how many: "“main”", "3 branches".
+    private static func branches(_ names: [String]) -> String {
+        names.count == 1 ? "“\(names[0])”" : "\(names.count) branches"
     }
 }

@@ -905,6 +905,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Checks passed on %@" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Cherry-Pick" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
