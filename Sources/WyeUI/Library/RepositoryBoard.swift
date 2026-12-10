@@ -1,4 +1,9 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// How the list of repositories is laid out: a list grouped as the user
 /// sorted it, or a board with a column for each stage work is at.
@@ -290,6 +295,21 @@ private struct RepositoryCard: View {
     var open: () -> Void
     var push: () -> Void
 
+    /// How large the mark of the checks is: half again as large as the
+    /// card's other marks, as the text they share grows and shrinks.
+    @ScaledMetric(relativeTo: .callout) private var checksMarkSize = Self.calloutSize * 1.5
+
+    /// The callout style's size at the standard text size.
+    private static var calloutSize: CGFloat {
+        #if os(macOS)
+        NSFont.preferredFont(forTextStyle: .callout).pointSize
+        #else
+        UIFont.preferredFont(
+            forTextStyle: .callout, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
+        ).pointSize
+        #endif
+    }
+
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 4) {
@@ -376,25 +396,13 @@ private struct RepositoryCard: View {
         }
     }
 
-    /// What stands out at the card's top: that checks failed or, where
-    /// none did, passed, how many pull requests wait for review, and how
-    /// many commits there are to pull.
+    /// What stands out at the card's top: how many pull requests wait for
+    /// review, how many commits there are to pull, and how the checks of
+    /// its active branches stand, the worst of them, said in full for each
+    /// branch by its help.
     @ViewBuilder
     private func marks(_ review: RepositoryReview) -> some View {
         HStack(spacing: 8) {
-            if !review.failedChecks.isEmpty {
-                let branches = Self.branches(review.failedChecks.map(\.branch))
-                Image(systemName: CheckStatus.failure.symbol)
-                    .foregroundStyle(CheckStatus.failure.color)
-                    .accessibilityLabel("Checks failed on \(branches)")
-                    .help("Checks failed on \(branches)")
-            } else if !review.passedChecks.isEmpty {
-                let branches = Self.branches(review.passedChecks.map(\.branch))
-                Image(systemName: CheckStatus.success.symbol)
-                    .foregroundStyle(CheckStatus.success.color)
-                    .accessibilityLabel("Checks passed on \(branches)")
-                    .help("Checks passed on \(branches)")
-            }
             if !review.reviewRequests.isEmpty {
                 let count = review.reviewRequests.count
                 let shown = review.hasMoreReviewRequests ? "\(count)+" : "\(count)"
@@ -409,13 +417,17 @@ private struct RepositoryCard: View {
                     .accessibilityLabel("^[\(review.behind) commit](inflect: true) to pull")
                     .help("Commits to pull, as of the last fetch")
             }
+            // Last, so it stands in the card's corner.
+            if let status = review.checksStatus {
+                let sentence = review.checksSentence ?? status.summary
+                Image(systemName: status.symbol)
+                    .font(.system(size: checksMarkSize))
+                    .foregroundStyle(status.color)
+                    .accessibilityLabel(sentence)
+                    .help(sentence)
+            }
         }
         .font(.callout.monospacedDigit())
         .labelStyle(.titleAndIcon)
-    }
-
-    /// One branch by its name, several by how many: "“main”", "3 branches".
-    private static func branches(_ names: [String]) -> String {
-        names.count == 1 ? "“\(names[0])”" : "\(names.count) branches"
     }
 }

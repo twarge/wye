@@ -72,10 +72,10 @@ struct RepositoryReview: Identifiable, Hashable, Sendable, Codable {
     /// as the repository's hosting services last said. Empty until they
     /// answer, and where no account is signed in.
     var failedChecks: [FailedCheck] = []
-    /// The active branches whose newest pushed commits passed their checks,
-    /// where none failed or still runs on another service, as the
-    /// repository's hosting services last said.
-    var passedChecks: [PassedCheck] = []
+    /// How the checks of each active branch's newest pushed commit stand,
+    /// for the branches that have any, as the repository's hosting
+    /// services last said: failed, running or waiting, passed or skipped.
+    var checkStates: [BranchCheckState] = []
     /// The commit `HEAD` is detached at, abbreviated; `nil` on a branch.
     var detachedAt: String? = nil
     /// When something last reached the upstream of one of its branches:
@@ -83,6 +83,39 @@ struct RepositoryReview: Identifiable, Hashable, Sendable, Codable {
     /// commit the upstreams have as of the last fetch. `nil` when no
     /// branch has an upstream.
     var lastPushed: Date? = nil
+
+    /// How the active branches' checks stand together: failed where any
+    /// failed, else running while any runs or waits, else passed. `nil`
+    /// where none has checks, or the services have not said.
+    var checksStatus: CheckStatus? {
+        CheckStatus.merged(checkStates.map(\.status))
+    }
+
+    /// How each active branch's checks stand, the worst first: "Checks
+    /// failed on “main”, running or waiting on “topic” and passed on 3
+    /// branches". `nil` where none has checks.
+    var checksSentence: String? {
+        let parts = [CheckStatus.failure, .pending, .success, .neutral].compactMap { status -> String? in
+            let branches = checkStates.filter { $0.status == status }.map(\.branch)
+            guard let first = branches.first else { return nil }
+            let place = branches.count == 1 ? "“\(first)”" : "\(branches.count) branches"
+            let state = switch status {
+            case .failure: "failed"
+            case .pending: "running or waiting"
+            case .success: "passed"
+            case .neutral: "skipped or cancelled"
+            }
+            return "\(state) on \(place)"
+        }
+        guard let last = parts.last else { return nil }
+        let listed = parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + " and " + last
+        return "Checks " + listed
+    }
+
+    /// Whether an active branch's checks are still running or waiting.
+    var hasRunningChecks: Bool {
+        checkStates.contains { $0.status == .pending }
+    }
 
     /// A branch with commits and a remote to publish to, but no upstream.
     var isUnpublished: Bool {
@@ -382,7 +415,7 @@ final class ReviewModel {
             // Only of commits that are still tips: a push moves a branch on.
             let commits = Set(reading.tips.map(\.commit))
             reading.review.failedChecks = heard.failedChecks.filter { commits.contains($0.commit) }
-            reading.review.passedChecks = heard.passedChecks.filter { commits.contains($0.commit) }
+            reading.review.checkStates = heard.checkStates.filter { commits.contains($0.commit) }
         }
         set(reading.review, for: id)
         remotes[id] = reading.remotes
@@ -435,7 +468,7 @@ final class ReviewModel {
     }
 
     /// Asks a repository's hosting services how the checks of its active
-    /// branches' tips stand, and shows the ones that failed and passed.
+    /// branches' tips stand, and shows them.
     private func lookUpChecks(for id: UUID, asksAgain: Bool) async {
         guard let remotes = remotes[id], let tips = tips[id], !remotes.isEmpty, !tips.isEmpty else {
             show(BranchChecks(), for: id)
@@ -449,10 +482,25 @@ final class ReviewModel {
 
     private func show(_ checks: BranchChecks, for id: UUID) {
         guard var review = reviews[id],
-              review.failedChecks != checks.failed || review.passedChecks != checks.passed else { return }
+              review.failedChecks != checks.failed || review.checkStates != checks.states else { return }
         review.failedChecks = checks.failed
-        review.passedChecks = checks.passed
+        review.checkStates = checks.states
         set(review, for: id)
+    }
+
+    /// Whether any repository's checks are still running or waiting, whose
+    /// answers age within minutes: a list on screen asks after them again.
+    var hasRunningChecks: Bool {
+        reviews.values.contains(where: \.hasRunningChecks)
+    }
+
+    /// Asks again how the checks stand in the repositories where some were
+    /// still running or waiting, where those answers have aged.
+    func refreshRunningChecks() async {
+        let ids = reviews.values.filter(\.hasRunningChecks).map(\.id)
+        for id in ids {
+            await lookUpChecks(for: id, asksAgain: false)
+        }
     }
 
     /// Shows a repository as being pushed while `push` runs, in every

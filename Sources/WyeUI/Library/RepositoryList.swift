@@ -404,6 +404,16 @@ private struct RepositoryReading: ViewModifier {
                 model.accountsChanged(to: accountChanges.count)
                 await model.load(library.listedBookmarks, from: library)
             }
+            // Checks still running or waiting are asked after again, as
+            // often as their answers age.
+            .task(id: scenePhase == .active && model.hasRunningChecks) {
+                guard scenePhase == .active, model.hasRunningChecks else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(30))
+                    guard !Task.isCancelled else { return }
+                    await model.refreshRunningChecks()
+                }
+            }
             .onChange(of: library.listedBookmarks.map(\.id), initial: true) { _, ids in
                 captions.retain(Set(ids))
             }

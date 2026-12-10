@@ -111,33 +111,35 @@ struct FailedCheck: Identifiable, Hashable, Sendable, Codable {
     }
 }
 
-/// An active branch whose newest pushed commit passed its checks.
-struct PassedCheck: Identifiable, Hashable, Sendable, Codable {
+/// How the checks of an active branch's newest pushed commit stand, over
+/// every service that ran any: failed, running or waiting, passed, or
+/// skipped.
+struct BranchCheckState: Identifiable, Hashable, Sendable, Codable {
     /// The branch as people write it: `main`.
     var branch: String
     /// The commit the checks ran for.
     var commit: OID
+    var status: CheckStatus
 
     var id: String { branch }
 }
 
 /// What the checks of a repository's active branches came to: the tips
-/// that failed, and those that passed. A tip whose checks still run, or
-/// that has none, is in neither.
+/// that failed, with where to see why, and how every tip that has checks
+/// stands, those that failed among them.
 struct BranchChecks: Hashable, Sendable {
     var failed: [FailedCheck] = []
-    var passed: [PassedCheck] = []
+    var states: [BranchCheckState] = []
 }
 
-/// Whether the checks of active branches' tips failed or passed, for the
-/// repository list: asked of each repository's hosting services, every tip
-/// of a repository in one request, and kept for as long as an answer of its
-/// kind stands, so that reading the repositories again does not ask again.
-/// Several listed folders of one repository share its answers.
+/// How the checks of active branches' tips stand, for the repository list:
+/// asked of each repository's hosting services, every tip of a repository
+/// in one request, and kept for as long as an answer of its kind stands, so
+/// that reading the repositories again does not ask again. Several listed
+/// folders of one repository share its answers.
 ///
-/// Failures and passes are shown, but every answer is kept: a tip whose
-/// checks still run, or that has none, is not asked about again until that
-/// ages.
+/// Every answer is kept, a tip with no checks too: a tip is not asked about
+/// again until its answer ages, which for checks still running is soon.
 @MainActor
 final class ReviewChecks {
     static var shared: ReviewChecks { ReviewRequests.shared.checks }
@@ -186,7 +188,7 @@ final class ReviewChecks {
         await heardChecks(for: remotes, tips: tips, asksAgain: asksAgain)?.failed ?? []
     }
 
-    /// The tips whose checks failed and those whose checks passed, but
+    /// The tips whose checks failed, and how every tip's checks stand, but
     /// `nil` where there are services to ask and none of them has answered
     /// about any of these tips in this run: what the list kept of them from
     /// an earlier run then stands, as an answer kept here would.
@@ -209,8 +211,9 @@ final class ReviewChecks {
                     branch: tip.branch, upstream: tip.upstream, commit: tip.commit,
                     webURL: sources[index].hosted.url(forChecksOf: tip.commit)
                 ))
-            } else if statuses.contains(.success), !statuses.contains(.pending) {
-                checks.passed.append(PassedCheck(branch: tip.branch, commit: tip.commit))
+            }
+            if let status = CheckStatus.merged(statuses.compactMap(\.self)) {
+                checks.states.append(BranchCheckState(branch: tip.branch, commit: tip.commit, status: status))
             }
         }
         return checks

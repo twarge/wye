@@ -137,6 +137,29 @@ private func remote(_ name: String, at target: OID) -> Branch {
         )
     }
 
+    @Test func saysHowEveryBranchsChecksStandTheWorstFirst() {
+        func state(_ branch: String, _ status: CheckStatus) -> BranchCheckState {
+            BranchCheckState(branch: branch, commit: oid("a"), status: status)
+        }
+        var review = review()
+        #expect(review.checksStatus == nil)
+        #expect(review.checksSentence == nil)
+        review.checkStates = [state("main", .pending)]
+        #expect(review.checksStatus == .pending)
+        #expect(review.hasRunningChecks)
+        #expect(review.checksSentence == "Checks running or waiting on “main”")
+        review.checkStates = [state("main", .success), state("docs", .neutral)]
+        #expect(review.checksStatus == .success)
+        #expect(!review.hasRunningChecks)
+        #expect(review.checksSentence == "Checks passed on “main” and skipped or cancelled on “docs”")
+        // A failure anywhere is what the mark shows; the sentence says the rest.
+        review.checkStates = [
+            state("main", .pending), state("topic", .failure), state("a", .success), state("b", .success), state("c", .success),
+        ]
+        #expect(review.checksStatus == .failure)
+        #expect(review.checksSentence == "Checks failed on “topic”, running or waiting on “main” and passed on 3 branches")
+    }
+
     @Test func saysWhichBranchFailedAndSeveralByTheirNumber() {
         #expect(review(failedChecks: [failed("main")]).summary == "checks failed on main")
         #expect(review(failedChecks: [failed("main"), failed("topic")]).summary == "checks failed on 2 branches")
@@ -227,14 +250,18 @@ private func remote(_ name: String, at target: OID) -> Branch {
         #expect(query.contains(#"c3: object(oid: "\#(oid("d").hex)")"#))
     }
 
-    @Test func reportsTheTipsThatPassedApartFromTheOnesThatFailed() async throws {
+    @Test func reportsHowEveryTipThatHasChecksStands() async throws {
         try signIn()
         stub.on("POST", "/graphql", json: Self.rollups("FAILURE", "SUCCESS", "PENDING", nil, "SUCCESS"))
         let tips = [tip("main", "a"), tip("topic", "b"), tip("running", "c"), tip("quiet", "d"), tip("release", "e")]
         let heard = try #require(await checks().heardChecks(for: origin(), tips: tips))
         #expect(heard.failed.map(\.branch) == ["main"])
-        #expect(heard.passed == [
-            PassedCheck(branch: "topic", commit: oid("b")), PassedCheck(branch: "release", commit: oid("e")),
+        // The one with no checks is not among them.
+        #expect(heard.states == [
+            BranchCheckState(branch: "main", commit: oid("a"), status: .failure),
+            BranchCheckState(branch: "topic", commit: oid("b"), status: .success),
+            BranchCheckState(branch: "running", commit: oid("c"), status: .pending),
+            BranchCheckState(branch: "release", commit: oid("e"), status: .success),
         ])
         #expect(stub.requests.count == 1)
     }

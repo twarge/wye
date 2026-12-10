@@ -519,6 +519,46 @@ private final class CountingOfflineTransport: HTTPTransport {
         #expect(read.tips.map(\.branch) == [scratch.mainName])
     }
 
+    @Test func asksAgainAfterChecksThatAreStillRunning() async throws {
+        let scratch = try await Scratch()
+        defer { scratch.remove() }
+        try await scratch.work.setURL("https://github.com/octo/project.git", ofRemote: "origin")
+        let library = RepositoryLibrary(
+            storage: scratch.folder.appending(path: "Repositories.json"),
+            documents: scratch.folder.appending(path: "Documents"), filesStorage: nil
+        )
+        let bookmark = try #require(library.listedBookmarks.first)
+        let accounts = AccountStore(secrets: MemorySecretStore(), preferences: MemoryAccountPreferences())
+        try accounts.save(
+            HostingAccount(kind: .github, host: "github.com", login: "octo", signIn: .token), secret: HostingSecret(token: "tok")
+        )
+        let pullRequests = StubTransport()
+        pullRequests.on("POST", "/graphql", json: ReviewRequestsTests.searchJSON(nodes: ""))
+        let checks = StubTransport()
+        checks.on("POST", "/graphql", json: #"{"data":{"repository":{"c0":{"statusCheckRollup":{"state":"PENDING"}}}}}"#, once: true)
+        checks.on("POST", "/graphql", json: #"{"data":{"repository":{"c0":{"statusCheckRollup":{"state":"SUCCESS"}}}}}"#)
+        let clock = TestClock()
+        let requests = ReviewRequests(accounts: accounts, transport: pullRequests, now: { clock.now })
+        let model = ReviewModel(
+            requests: requests,
+            checks: ReviewChecks(accounts: accounts, transport: checks, gate: requests.gate, now: { clock.now })
+        )
+
+        await model.load(library.listedBookmarks, from: library)
+        #expect(model.reviews[bookmark.id]?.checksStatus == .pending)
+        #expect(model.reviews[bookmark.id]?.checksSentence == "Checks running or waiting on 2 branches")
+        #expect(model.hasRunningChecks)
+        // Asked a moment later, the answer still stands.
+        await model.refreshRunningChecks()
+        #expect(checks.requests.count == 1)
+        // Once it has aged, the checks have finished.
+        clock.advance(5 * 60)
+        await model.refreshRunningChecks()
+        #expect(checks.requests.count == 2)
+        #expect(model.reviews[bookmark.id]?.checksStatus == .success)
+        #expect(!model.hasRunningChecks)
+    }
+
     @Test func saysWhereADetachedHeadIs() async throws {
         let scratch = try await Scratch()
         defer { scratch.remove() }
