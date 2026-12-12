@@ -230,6 +230,7 @@ struct WorkingCopyView: View {
                     }
                 }
             }
+            .discardsOnCommandDelete()
         } message: { request in
             Text(request.message + submoduleNote(for: request))
         }
@@ -1024,6 +1025,7 @@ struct WorkingCopyDetailView: View {
             Button("Discard", role: .destructive) {
                 Task { await model.discard(lines: request.lines, of: request.file) }
             }
+            .discardsOnCommandDelete()
         } message: { request in
             let count = request.file.hunks.flatMap(\.lines).count { request.lines.contains($0.id) }
             let lines = count == 1 ? "1 changed line" : "\(count.formatted()) changed lines"

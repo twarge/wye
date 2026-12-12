@@ -286,6 +286,23 @@ extension Font {
 }
 
 extension View {
+    /// On the button that discards changes, in the dialog asking whether
+    /// to: Command-Delete presses it, as it does a Delete button in the
+    /// Mac's own dialogs. Return presses nothing there, so that work is
+    /// not thrown away by the key that agrees to everything else.
+    func discardsOnCommandDelete() -> some View {
+        #if os(macOS)
+        // The dialog is an alert of AppKit's, whose button is given the
+        // character as it stands and compares it with the key's own: the
+        // Delete key sends U+7F. `.delete` is U+8, which menus and
+        // SwiftUI's own buttons take for that key and an alert's button
+        // never matches.
+        keyboardShortcut(KeyEquivalent("\u{7F}"), modifiers: .command)
+        #else
+        keyboardShortcut(.delete, modifiers: .command)
+        #endif
+    }
+
     /// A form in grouped sections, as settings and sheets have. On macOS its
     /// toggles are checkboxes before their titles, as the Mac's own dialogs
     /// have them, rather than the switches at the far end a grouped form
