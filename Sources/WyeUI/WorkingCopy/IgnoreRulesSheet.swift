@@ -133,7 +133,16 @@ struct IgnoreRuleSections: View {
 
         SheetSection {
             HStack {
-                TextField(isGlobal ? "Pattern, such as *.swp or .idea/" : "Pattern, such as *.log or /build/", text: $newPattern)
+                // The example is the field's help text, grey and gone once
+                // something is typed. As the field's title, a Mac's grouped
+                // form set it before the field as a label, dark and over
+                // two lines, and what was typed against the far edge.
+                TextField(
+                    "Pattern", text: $newPattern,
+                    prompt: isGlobal ? Text("Pattern, such as *.swp or .idea/") : Text("Pattern, such as *.log or /build/")
+                )
+                    .labelsHidden()
+                    .multilineTextAlignment(.leading)
                     .font(.code)
                     .autocorrectionDisabled()
                     .noAutocapitalization()
