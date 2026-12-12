@@ -193,6 +193,11 @@ final class RepositoryModel: Identifiable {
         undoStack = UndoStack(repositoryID: bookmark.id)
         interface = RepositoryInterfaceState(repositoryID: bookmark.id)
         checks = CommitCheckStore(repositoryName: bookmark.name)
+        // The list of repositories shows the same commits' checks, where
+        // they are branches' newest: it hears what the history hears.
+        checks.heard = { statuses, key, date in
+            Task { await ReviewModel.shared.heardChecks(statuses, from: key, at: date) }
+        }
     }
 
     /// Begins reading what a window shows first, before the window is on

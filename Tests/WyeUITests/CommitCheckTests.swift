@@ -248,6 +248,30 @@ import Testing
         #expect(store.statuses.isEmpty)
     }
 
+    @Test func tellsWhatItHearsOfEachCommit() async throws {
+        let clock = Clock()
+        let stub = StubTransport()
+        stub.on("POST", "/graphql", json: gitHubAnswer(["FAILURE", nil]))
+        let store = CommitCheckStore(repositoryName: "project", cache: nil) { clock.now }
+        let told = Mutex<[[OID: CheckStatus?]]>([])
+        let keys = Mutex<Set<String>>([])
+        store.heard = { statuses, key, date in
+            told.withLock { $0.append(statuses) }
+            keys.withLock { _ = $0.insert(key) }
+            #expect(date == clock.now)
+        }
+        let commits = [commit(Self.one, age: 600, at: clock), commit(Self.two, age: 600, at: clock)]
+        let github = source(.github, stub)
+        store.show(commits, tips: [], sources: [github])
+        await store.refresh()
+        // The commit nothing ran for is told too: that is what clears a failure kept elsewhere.
+        #expect(told.withLock { $0 } == [[commits[0].id: .failure, commits[1].id: nil]])
+        #expect(keys.withLock { $0 } == [github.key])
+        // Asked again before the answers age, nobody is asked and nothing is told.
+        await store.refresh()
+        #expect(told.withLock { $0.count } == 1)
+    }
+
     @Test func asksAgainOnlyOnceAnAnswerHasAged() async throws {
         let clock = Clock()
         let stub = StubTransport()

@@ -219,6 +219,31 @@ final class ReviewChecks {
         return checks
     }
 
+    /// Takes what a source has just told someone else about commits: the
+    /// history of an open repository asks about the same commits for its
+    /// marks, and what it hears is an answer here too, where it is the
+    /// newer. Without it a failure kept here stood for hours after the
+    /// history had heard that the checks were run again, or deleted.
+    ///
+    /// - Parameters:
+    ///   - statuses: By commit; `nil` where nothing ran for it.
+    ///   - key: The source's repository, as `CheckSource.key`.
+    /// - Returns: The commits it is news about.
+    @discardableResult
+    func take(_ statuses: [OID: CheckStatus?], from key: String, heardAt date: Date) -> Set<OID> {
+        var news: Set<OID> = []
+        for (commit, status) in statuses {
+            if let known = kept[key]?[commit] {
+                guard known.heardAt < date else { continue }
+                if known.status != status { news.insert(commit) }
+            } else {
+                news.insert(commit)
+            }
+            kept[key, default: [:]][commit] = Kept(status: status, heardAt: date)
+        }
+        return news
+    }
+
     /// The repositories to ask for a folder's remotes: each one on a
     /// service whose checks Wye reads, with an account that can read them,
     /// once however many remotes name it.

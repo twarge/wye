@@ -616,6 +616,17 @@ private final class CountingOfflineTransport: HTTPTransport {
         #expect(model.reviews[bookmark.id]?.failedChecks.count == 2)
         #expect(checks.requests.count == 1)
 
+        // The repository's own window hears that another commit's checks failed: nothing to show here.
+        let other = try #require(OID(hex: String(repeating: "e", count: 40)))
+        await model.heardChecks([other: .failure], from: "github.com/octo/project", at: .now)
+        #expect(model.reviews[bookmark.id]?.failedChecks.count == 2)
+        // Then that the tip's failing checks are gone, deleted on the service: gone here too, and nobody is asked.
+        await model.heardChecks([tip: nil], from: "github.com/octo/project", at: .now)
+        #expect(model.reviews[bookmark.id]?.failedChecks.isEmpty == true)
+        #expect(model.reviews[bookmark.id]?.checksStatus == nil)
+        #expect(model.reviews[bookmark.id]?.needsAttention == false)
+        #expect(checks.requests.count == 1)
+
         // Its folder gone, it is missing and nothing is known of it.
         try FileManager.default.removeItem(at: scratch.workURL.appending(path: ".git"))
         await model.load([bookmark], from: library)

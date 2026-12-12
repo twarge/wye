@@ -89,6 +89,12 @@ final class CommitCheckStore {
     @ObservationIgnored private var wantsAnotherRound = false
     @ObservationIgnored private var saves: [String: Task<Void, Never>] = [:]
 
+    /// Told what a source has just said of commits, by the source's key:
+    /// the list of repositories keeps answers of its own about branches'
+    /// newest commits, which would otherwise stand after this one has
+    /// heard otherwise. `nil` where nobody else is to know.
+    @ObservationIgnored var heard: ((_ statuses: [OID: CheckStatus?], _ key: String, _ date: Date) -> Void)?
+
     private let cache: CheckCache?
     private let repositoryName: String
     private let now: @Sendable () -> Date
@@ -263,6 +269,7 @@ final class CommitCheckStore {
         reported[source.signature] = nil
         publish(batch)
         scheduleSave(of: source.key)
+        heard?(Dictionary(batch.map { ($0, answer[$0.hex]) }, uniquingKeysWith: { _, last in last }), source.key, date)
     }
 
     /// Leaves a source alone for a while after it failed: longer each
@@ -317,6 +324,7 @@ final class CommitCheckStore {
                         status: checks.status, fetchedAt: date, runs: checks.runs, runsFetchedAt: date
                     )
                     scheduleSave(of: source.key)
+                    heard?([commit: checks.status], source.key, date)
                 case .failure(let error):
                     if !(error is CancellationError) { runFailures[commit] = error.localizedDescription }
                 }

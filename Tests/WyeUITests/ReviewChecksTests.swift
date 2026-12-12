@@ -289,6 +289,30 @@ private func remote(_ name: String, at target: OID) -> Branch {
         #expect(stub.requests.count == 3)
     }
 
+    @Test func takesWhatAnOpenRepositorysHistoryHeard() async throws {
+        try signIn()
+        stub.on("POST", "/graphql", json: Self.rollups("FAILURE", "SUCCESS"))
+        let checks = checks()
+        let tips = [tip("main", "a"), tip("topic", "b")]
+        #expect(await checks.failedChecks(for: origin(), tips: tips).map(\.branch) == ["main"])
+        let key = try #require(await checks.sources(for: origin()).first?.key)
+        // The failing pipeline was deleted, and the history has asked since: nothing ran for the commit.
+        clock.advance(60)
+        #expect(checks.take([oid("a"): nil, oid("b"): .success], from: key, heardAt: clock.now) == [oid("a")])
+        let heard = try #require(await checks.heardChecks(for: origin(), tips: tips))
+        #expect(heard.failed.isEmpty)
+        #expect(heard.states == [BranchCheckState(branch: "topic", commit: oid("b"), status: .success)])
+        // Nobody was asked again: what the history heard is an answer here, and stands as one.
+        #expect(stub.requests.count == 1)
+        // What was heard before the answer kept here does not stand over it.
+        #expect(checks.take([oid("a"): .failure], from: key, heardAt: clock.now.addingTimeInterval(-30)).isEmpty)
+        #expect(await checks.failedChecks(for: origin(), tips: tips).isEmpty)
+        // A commit never asked about here is kept too, and not asked about.
+        #expect(checks.take([oid("c"): .failure], from: key, heardAt: clock.now) == [oid("c")])
+        #expect(await checks.failedChecks(for: origin(), tips: [tip("fix", "c")]).map(\.branch) == ["fix"])
+        #expect(stub.requests.count == 1)
+    }
+
     @Test func asksOnlyAboutTipsItHasNoAnswerFor() async throws {
         try signIn()
         stub.on("POST", "/graphql", json: Self.rollups("SUCCESS"), once: true)

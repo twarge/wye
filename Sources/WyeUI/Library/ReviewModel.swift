@@ -488,6 +488,23 @@ final class ReviewModel {
         set(review, for: id)
     }
 
+    /// Takes what a hosting service has just told an open repository's
+    /// history about commits' checks, and shows it in every repository
+    /// with an active branch at one of those commits: a failure that the
+    /// history has seen cleared is cleared in the list too, at once.
+    ///
+    /// - Parameters:
+    ///   - statuses: By commit; `nil` where nothing ran for it.
+    ///   - key: The repository on the service, as `CheckSource.key`.
+    func heardChecks(_ statuses: [OID: CheckStatus?], from key: String, at date: Date) async {
+        let news = checks.take(statuses, from: key, heardAt: date)
+        guard !news.isEmpty else { return }
+        let ids = tips.filter { $0.value.contains { news.contains($0.commit) } }.map(\.key)
+        for id in ids {
+            await lookUpChecks(for: id, asksAgain: false)
+        }
+    }
+
     /// Whether any repository's checks are still running or waiting, whose
     /// answers age within minutes: a list on screen asks after them again.
     var hasRunningChecks: Bool {
