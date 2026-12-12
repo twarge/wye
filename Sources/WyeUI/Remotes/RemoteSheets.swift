@@ -45,6 +45,10 @@ private struct RemoteSheets: ViewModifier {
 /// or by rebasing, and whether local changes are set aside around it.
 struct PullSheet: View {
     var model: RepositoryModel
+    /// Runs the pull settled on: the repository's window runs it on its
+    /// model when this is `nil`; the list of repositories, which opened the
+    /// repository for it, runs it and says how it went.
+    var run: ((PullChoice) -> Void)?
 
     @State private var remote: String
     /// A remote branch by full name; empty when the remote has none here.
@@ -55,8 +59,9 @@ struct PullSheet: View {
     @State private var rebases = RemotePreferences.pullMode == .rebase
     @State private var autostash: Bool
 
-    init(model: RepositoryModel, from remoteBranch: String? = nil) {
+    init(model: RepositoryModel, from remoteBranch: String? = nil, run: ((PullChoice) -> Void)? = nil) {
         self.model = model
+        self.run = run
         let remote = remoteBranch.map { model.remoteParts(of: $0).remote }
             ?? model.defaultRemoteName ?? model.remoteNames.first ?? ""
         _remote = State(initialValue: remote)
@@ -125,20 +130,31 @@ struct PullSheet: View {
     }
 
     private func pull() {
-        let (mode, source) = (mode, source)
         // Switched on, local changes are stashed. Left off, the setting
         // stands: it may still ask once they turn out to be in the way.
         // Switched off where the setting is to stash always, they are not.
         let autostash: Bool? = autostash ? true : model.autostashPolicy == .always ? false : nil
         let isUpstream = model.currentBranch?.upstream.map { "refs/remotes/\($0.name)" } == source
-        Task {
-            if isUpstream {
-                await model.pull(mode: mode, autostash: autostash)
-            } else {
-                await model.pull(remoteBranch: source, mode: mode, autostash: autostash)
-            }
+        let choice = PullChoice(source: isUpstream ? nil : source, mode: mode, autostash: autostash)
+        if let run {
+            run(choice)
+        } else {
+            Task { [model] in await model.pull(choice) }
         }
     }
+}
+
+/// A pull as the Pull sheet settles on it: which remote branch comes into
+/// the current one, and how.
+struct PullChoice: Hashable, Sendable {
+    /// The remote branch, by full name; `nil` is the current branch's
+    /// upstream.
+    var source: String?
+    /// `nil` is how a pull goes here when nothing is chosen.
+    var mode: PullMode?
+    /// Whether local changes are stashed first; `nil` leaves it to the
+    /// setting, which may ask once they turn out to be in the way.
+    var autostash: Bool?
 }
 
 /// The Pull sheet's starting choice and its account of what will happen:

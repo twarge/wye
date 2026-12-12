@@ -147,26 +147,34 @@ extension RepositoryModel {
     /// `autostash` chooses whether to stash local changes first, in place
     /// of the setting.
     func pull(mode: PullMode? = nil, autostash: Bool? = nil) async {
-        let mode = await resolvedMode(mode)
-        await runRemote("Pulling", autostashes: true, autostash: autostash) { repository, transfer, autostash in
-            let outcome = try await repository.pull(
-                options: PullOptions(mode: mode, autostash: autostash),
-                credentials: CredentialStore.shared, transfer: transfer
-            )
-            self.report(outcome, action: "Pull")
-        }
+        await pull(PullChoice(mode: mode, autostash: autostash))
     }
 
     /// Pulls a remote branch, by full name, into the current branch.
     func pull(remoteBranch: String, mode: PullMode? = nil, autostash: Bool? = nil) async {
-        let mode = await resolvedMode(mode)
-        await runRemote("Pulling", autostashes: true, autostash: autostash) { repository, transfer, autostash in
-            let outcome = try await repository.pull(
-                from: remoteBranch, options: PullOptions(mode: mode, autostash: autostash),
-                credentials: CredentialStore.shared, transfer: transfer
-            )
+        await pull(PullChoice(source: remoteBranch, mode: mode, autostash: autostash))
+    }
+
+    /// Pulls as the Pull sheet settled. Returns what the pull did, `nil`
+    /// when it failed or was declined at a prompt; a failure is said in the
+    /// window's notices already, and so is a pull that stopped part way.
+    @discardableResult
+    func pull(_ choice: PullChoice) async -> PullOutcome? {
+        let mode = await resolvedMode(choice.mode)
+        var pulled: PullOutcome?
+        await runRemote("Pulling", autostashes: true, autostash: choice.autostash) { repository, transfer, autostash in
+            let options = PullOptions(mode: mode, autostash: autostash)
+            let outcome = if let source = choice.source {
+                try await repository.pull(
+                    from: source, options: options, credentials: CredentialStore.shared, transfer: transfer
+                )
+            } else {
+                try await repository.pull(options: options, credentials: CredentialStore.shared, transfer: transfer)
+            }
+            pulled = outcome
             self.report(outcome, action: "Pull")
         }
+        return pulled
     }
 
     /// Pulls, then pushes what the pull left, as one operation.

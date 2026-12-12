@@ -1109,10 +1109,6 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
-    "Commits to pull, as of the last fetch" : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
     "Committer" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -2865,6 +2861,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Pull %lld" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Pull All" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -3853,6 +3853,10 @@
       "extractionState" : "manual",
       "generatesSymbol" : false
     },
+    "Stash Your Local Changes in “%@”?" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false
+    },
     "Stash Your Local Changes?" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
@@ -4490,10 +4494,6 @@
       "generatesSymbol" : false
     },
     "Your commits are made as this name and email. More identities can be added in Settings." : {
-      "extractionState" : "manual",
-      "generatesSymbol" : false
-    },
-    "^[%lld commit](inflect: true) to pull" : {
       "extractionState" : "manual",
       "generatesSymbol" : false
     },

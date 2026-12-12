@@ -219,8 +219,9 @@ struct RepositoryBoard: View {
         return RepositoryCard(
             name: bookmark.name, path: library.path(of: bookmark), group: library.group(of: bookmark)?.name,
             review: review, isMissing: isMissing, caption: captions.caption(for: bookmark.id),
-            isPushing: model.pushing.contains(bookmark.id),
-            open: { open(bookmark) }, push: { actions.push(bookmark, in: library) }
+            isTransferring: model.transferring.contains(bookmark.id),
+            open: { open(bookmark) }, pull: { actions.pull(bookmark, in: library) },
+            push: { actions.push(bookmark, in: library) }
         )
         // Only for cards the board shows, and again when the changes change.
         .task(id: review) {
@@ -281,7 +282,8 @@ private struct BoardColumnView<Cards: View>: View {
 
 /// A repository on the board: its name and where `HEAD` is, how much is
 /// waiting, what the on-device model says its work is about, and its
-/// folder. The card opens the repository; the button at its foot pushes.
+/// folder. The card opens the repository; the buttons at its foot pull and
+/// push.
 private struct RepositoryCard: View {
     var name: String
     var path: String?
@@ -291,8 +293,9 @@ private struct RepositoryCard: View {
     /// Whether its folder is gone.
     var isMissing: Bool
     var caption: String?
-    var isPushing: Bool
+    var isTransferring: Bool
     var open: () -> Void
+    var pull: () -> Void
     var push: () -> Void
 
     /// How large the mark of the checks is: half again as large as the
@@ -340,11 +343,9 @@ private struct RepositoryCard: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
-                    // Room for the button laid over the card: one button
+                    // Room for the buttons laid over the card: one button
                     // cannot hold another.
-                    if let review, !isGone {
-                        RepositoryPushButton(review: review, isPushing: isPushing, push: push).hidden()
-                    }
+                    if let review, !isGone { remoteButtons(review).hidden() }
                 }
                 .padding(.top, 2)
             }
@@ -359,7 +360,7 @@ private struct RepositoryCard: View {
         .pointerHover()
         .overlay(alignment: .bottomTrailing) {
             if let review, !isGone {
-                RepositoryPushButton(review: review, isPushing: isPushing, push: push)
+                remoteButtons(review)
                     .padding(10)
             }
         }
@@ -367,6 +368,10 @@ private struct RepositoryCard: View {
 
     private var isGone: Bool {
         path == nil || isMissing
+    }
+
+    private func remoteButtons(_ review: RepositoryReview) -> some View {
+        RepositoryRemoteButtons(review: review, isTransferring: isTransferring, pull: pull, push: push)
     }
 
     /// How much is waiting, counted: never the files or commits themselves.
@@ -397,9 +402,9 @@ private struct RepositoryCard: View {
     }
 
     /// What stands out at the card's top: how many pull requests wait for
-    /// review, how many commits there are to pull, and how the checks of
-    /// its active branches stand, the worst of them, said in full for each
-    /// branch by its help.
+    /// review, and how the checks of its active branches stand, the worst
+    /// of them, said in full for each branch by its help. The commits to
+    /// pull and to push are on the buttons at its foot.
     @ViewBuilder
     private func marks(_ review: RepositoryReview) -> some View {
         HStack(spacing: 8) {
@@ -410,12 +415,6 @@ private struct RepositoryCard: View {
                     .foregroundStyle(.green)
                     .accessibilityLabel("^[\(count) pull request](inflect: true) to review")
                     .help("Pull requests that ask for your review")
-            }
-            if review.behind > 0 {
-                Label("\(review.behind)", systemImage: "arrow.down")
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("^[\(review.behind) commit](inflect: true) to pull")
-                    .help("Commits to pull, as of the last fetch")
             }
             // Last, so it stands in the card's corner.
             if let status = review.checksStatus {

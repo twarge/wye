@@ -21,9 +21,9 @@ final class WindowActions {
     var quickOpen: QuickOpenPurpose?
     /// What went wrong in the window apart from its repository.
     let notices = NoticeCenter()
-    /// Pushes started from the list of repositories, whose sheet and
-    /// prompts the window shows whatever it turns to meanwhile.
-    let pushes = ListPushes()
+    /// Pushes and pulls started from the list of repositories, whose
+    /// sheets and prompts the window shows whatever it turns to meanwhile.
+    let transfers = ListTransfers()
 
     /// Set by the window: open a repository in it, and go back to the list.
     var open: (RepositoryBookmark) -> Void = { _ in }
@@ -93,7 +93,7 @@ private struct WindowActionsPresenter: ViewModifier {
                             .environment(library)
                             .onAppear { pullAll.start(library.listedBookmarks) }
                     }
-                ListPushPresenter(pushes: actions.pushes, notices: actions.notices)
+                ListTransferPresenter(transfers: actions.transfers, notices: actions.notices)
             }
             .fileImporter(isPresented: $actions.isAddingRepository, allowedContentTypes: [.folder]) { result in
                 switch result {
@@ -144,25 +144,35 @@ private struct WindowActionsPresenter: ViewModifier {
     }
 }
 
-/// The Push sheet of a repository pushed from the list, and the credential
-/// prompts of the pushes under way: on the window, so they stay while it
-/// turns to a repository and back.
-private struct ListPushPresenter: View {
-    @Bindable var pushes: ListPushes
+/// The Push or Pull sheet of a repository pushed or pulled from the list,
+/// and what the pushes and pulls under way ask: for credentials, and
+/// whether to stash local changes in a pull's way. On the window, so they
+/// stay while it turns to a repository and back.
+private struct ListTransferPresenter: View {
+    @Bindable var transfers: ListTransfers
     var notices: NoticeCenter
 
     @Environment(RepositoryLibrary.self) private var library
 
     var body: some View {
         Color.clear
-            .sheet(item: $pushes.choosing) { repository in
-                PushSheet(model: repository, branch: nil) { request in
-                    Task { await pushes.run(request, on: repository, in: library, notices: notices) }
+            .sheet(item: $transfers.choosing) { choice in
+                let repository = choice.repository
+                switch choice.kind {
+                case .push:
+                    PushSheet(model: repository, branch: nil) { request in
+                        Task { await transfers.run(request, on: repository, in: library, notices: notices) }
+                    }
+                case .pull:
+                    PullSheet(model: repository) { pull in
+                        Task { await transfers.run(pull, on: repository, in: library, notices: notices) }
+                    }
                 }
             }
-        ForEach(pushes.running) { repository in
+        ForEach(transfers.running) { repository in
             Color.clear
                 .credentialPrompts(repository.remotes.credentials)
+                .autostashQuestion(repository.remotes.autostash, in: repository.name)
         }
     }
 }

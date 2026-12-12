@@ -14,6 +14,38 @@ extension View {
     func remoteDialogs(for model: RepositoryModel) -> some View {
         modifier(RemoteDialogs(model: model))
     }
+
+    /// The question an ``AutostashBroker`` asks: whether to stash the local
+    /// changes in an operation's way. `repository` names the repository
+    /// where the window does not show which it is.
+    func autostashQuestion(_ broker: AutostashBroker, in repository: String? = nil) -> some View {
+        modifier(AutostashQuestion(broker: broker, repository: repository))
+    }
+}
+
+private struct AutostashQuestion: ViewModifier {
+    var broker: AutostashBroker
+    var repository: String?
+
+    func body(content: Content) -> some View {
+        // Read here, so that the question shows as soon as it is asked.
+        let action = broker.pendingAction
+        content.confirmationDialog(
+            title,
+            isPresented: Binding { broker.pendingAction != nil } set: { if !$0 { broker.answer(false) } },
+            titleVisibility: .visible
+        ) {
+            Button("Stash and \(action ?? "Continue")") { broker.answer(true) }
+            Button("Cancel", role: .cancel) { broker.answer(false) }
+        } message: {
+            Text("Local changes are in the way. Wye can set them aside in a stash, "
+                 + "\(action?.lowercased() ?? "go ahead"), and put them back afterwards.")
+        }
+    }
+
+    private var title: LocalizedStringKey {
+        if let repository { "Stash Your Local Changes in “\(repository)”?" } else { "Stash Your Local Changes?" }
+    }
 }
 
 private struct RemoteControls: ViewModifier {
@@ -84,7 +116,6 @@ private struct RemoteDialogs: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var remotes = model.remotes
         let credentials = model.remotes.credentials
-        let autostash = model.remotes.autostash
         content
             .credentialPrompts(credentials)
             .sheet(isPresented: $remotes.isManagingRemotes) {
@@ -100,17 +131,7 @@ private struct RemoteDialogs: ViewModifier {
             } message: {
                 Text(forcePushMessage)
             }
-            .confirmationDialog(
-                "Stash Your Local Changes?",
-                isPresented: Binding { autostash.pendingAction != nil } set: { if !$0 { autostash.answer(false) } },
-                titleVisibility: .visible
-            ) {
-                Button("Stash and \(autostash.pendingAction ?? "Continue")") { autostash.answer(true) }
-                Button("Cancel", role: .cancel) { autostash.answer(false) }
-            } message: {
-                Text("Local changes are in the way. Wye can set them aside in a stash, "
-                     + "\(autostash.pendingAction?.lowercased() ?? "go ahead"), and put them back afterwards.")
-            }
+            .autostashQuestion(model.remotes.autostash)
     }
 
     private var forcePushTitle: String {

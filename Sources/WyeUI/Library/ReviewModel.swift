@@ -228,8 +228,8 @@ final class ReviewModel {
     /// Whether every listed repository has been read once, so that the
     /// list can say that nothing wants looking at.
     private(set) var hasLoaded = false
-    /// Repositories being pushed from the list.
-    private(set) var pushing: Set<UUID> = []
+    /// Repositories being pushed or pulled from the list.
+    private(set) var transferring: Set<UUID> = []
 
     /// Each repository's remotes, as last read: where its pull requests
     /// and its checks are.
@@ -503,13 +503,13 @@ final class ReviewModel {
         }
     }
 
-    /// Shows a repository as being pushed while `push` runs, in every
-    /// window's list, then reads it again. Nothing runs when it is being
-    /// pushed already.
-    func push(_ bookmark: RepositoryBookmark, in library: RepositoryLibrary, by push: () async -> Void) async {
-        guard pushing.insert(bookmark.id).inserted else { return }
-        defer { pushing.remove(bookmark.id) }
-        await push()
+    /// Shows a repository as being pushed or pulled while `work` runs, in
+    /// every window's list, then reads it again. Nothing runs when it is
+    /// being pushed or pulled already.
+    func transfer(_ bookmark: RepositoryBookmark, in library: RepositoryLibrary, by work: () async -> Void) async {
+        guard transferring.insert(bookmark.id).inserted else { return }
+        defer { transferring.remove(bookmark.id) }
+        await work()
         await load(bookmark, from: library)
     }
 

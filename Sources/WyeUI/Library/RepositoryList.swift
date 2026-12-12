@@ -206,8 +206,9 @@ struct RepositoryList: View {
         RepositoryRow(
             name: bookmark.name, path: library.path(of: bookmark), review: review,
             isMissing: model.missing.contains(bookmark.id), caption: captions.caption(for: bookmark.id),
-            isPushing: model.pushing.contains(bookmark.id),
-            open: { open(bookmark) }, push: { actions.push(bookmark, in: library) }
+            isTransferring: model.transferring.contains(bookmark.id),
+            open: { open(bookmark) }, pull: { actions.pull(bookmark, in: library) },
+            push: { actions.push(bookmark, in: library) }
         )
         // Only for rows the list shows, and again when the changes change.
         // One with no work left drops the caption it had.
@@ -298,24 +299,40 @@ struct RepositoryContextMenu: View {
     }
 }
 
-/// Pushes a repository's checked-out branch, or publishes it, after the
-/// Push sheet says what goes where; a spinner while it does. Nothing where
-/// there is nothing to push.
-struct RepositoryPushButton: View {
+/// Pulls what a repository's checked-out branch has to pull, and pushes
+/// the branch or publishes it, each after its sheet says what goes where;
+/// a spinner while either does. Pull comes first, as in the toolbar.
+/// Nothing where there is nothing to pull or push.
+struct RepositoryRemoteButtons: View {
     var review: RepositoryReview
-    var isPushing: Bool
+    /// Whether it is being pushed or pulled from the list.
+    var isTransferring: Bool
+    var pull: () -> Void
     var push: () -> Void
 
     var body: some View {
-        if isPushing {
+        if isTransferring {
             ProgressView().controlSize(.small)
-        } else if review.ahead > 0 || review.isUnpublished {
-            Button(action: push) {
-                Label(review.isUnpublished ? "Publish" : "Push \(review.ahead)", systemImage: "square.and.arrow.up")
+        } else if review.canPull || review.canPush {
+            HStack(spacing: 6) {
+                if review.canPull {
+                    Button(action: pull) {
+                        Label("Pull \(review.behind)", systemImage: "square.and.arrow.down")
+                    }
+                    .help(review.pullHelp)
+                }
+                if review.canPush {
+                    Button(action: push) {
+                        Label(review.isUnpublished ? "Publish" : "Push \(review.ahead)", systemImage: "square.and.arrow.up")
+                    }
+                    .help(review.pushHelp)
+                }
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help(review.pushHelp)
+            // Whole, however little room the line has: the room kept for
+            // them is then the room they take, laid over the row.
+            .fixedSize()
         }
     }
 }
@@ -324,8 +341,18 @@ extension WindowActions {
     /// Push, from a repository's row or card: its Push sheet, or, as with
     /// the toolbar's Push, straight away when Option-clicked.
     func push(_ bookmark: RepositoryBookmark, in library: RepositoryLibrary) {
+        choose(.push, of: bookmark, in: library)
+    }
+
+    /// Pull, from a repository's row or card: its Pull sheet, or, as with
+    /// the toolbar's Pull, straight away when Option-clicked.
+    func pull(_ bookmark: RepositoryBookmark, in library: RepositoryLibrary) {
+        choose(.pull, of: bookmark, in: library)
+    }
+
+    private func choose(_ kind: ListTransfers.Kind, of bookmark: RepositoryBookmark, in library: RepositoryLibrary) {
         let straightAway = Platform.isOptionClick
-        Task { await pushes.choose(bookmark, in: library, notices: notices, straightAway: straightAway) }
+        Task { await transfers.choose(kind, of: bookmark, in: library, notices: notices, straightAway: straightAway) }
     }
 
     /// Moves repositories dragged from the list into a group, adds folders
@@ -534,6 +561,19 @@ private struct InlineLabelStyle: LabelStyle {
 }
 
 extension RepositoryReview {
+    /// Whether its row has a Push button: the checked-out branch has
+    /// commits its upstream lacks, or is not published.
+    var canPush: Bool {
+        ahead > 0 || isUnpublished
+    }
+
+    /// Whether its row has a Pull button: the checked-out branch's
+    /// upstream has commits it lacks, as of the last fetch. Not for what
+    /// another branch has to pull, which a pull here would not bring.
+    var canPull: Bool {
+        behind > 0
+    }
+
     /// What the push button on its row says it does, as the toolbar's
     /// Push says it.
     var pushHelp: String {
@@ -541,12 +581,19 @@ extension RepositoryReview {
         guard !isUnpublished else { return "Publish this branch to its remote." + choice }
         return "Push \(Self.count(ahead, "commit")) to \(upstream ?? "the remote")." + choice
     }
+
+    /// What the pull button on its row says it does, as the toolbar's
+    /// Pull says it.
+    var pullHelp: String {
+        "Pull \(Self.count(behind, "commit")) from \(upstream ?? "the remote")."
+            + " Shows what will be pulled first; Option-click to pull straight away."
+    }
 }
 
 /// A repository: its name and where `HEAD` is, its folder, and, when there
 /// is something to look at, what that comes to and what the on-device model
-/// says its work is about. The row opens the repository; the button at the
-/// end of its first line pushes.
+/// says its work is about. The row opens the repository; the buttons at the
+/// end of its first line pull and push.
 private struct RepositoryRow: View {
     var name: String
     var path: String?
@@ -555,8 +602,9 @@ private struct RepositoryRow: View {
     /// Whether its folder is gone.
     var isMissing: Bool
     var caption: String?
-    var isPushing: Bool
+    var isTransferring: Bool
     var open: () -> Void
+    var pull: () -> Void
     var push: () -> Void
 
     var body: some View {
@@ -572,10 +620,10 @@ private struct RepositoryRow: View {
                         Spacer(minLength: 0)
                         if let review, !isGone {
                             marks(review)
-                            // Room on the first line for the button laid
+                            // Room on the first line for the buttons laid
                             // over the row: one button cannot hold another,
-                            // and beside the row it would narrow every line.
-                            RepositoryPushButton(review: review, isPushing: isPushing, push: push).hidden()
+                            // and beside the row they would narrow every line.
+                            remoteButtons(review).hidden()
                         }
                     }
                     Text(isGone ? "Folder not found" : path ?? "")
@@ -608,13 +656,17 @@ private struct RepositoryRow: View {
         .buttonStyle(.plain)
         .pointerHover()
         .overlay(alignment: .topTrailing) {
-            if let review, !isGone { RepositoryPushButton(review: review, isPushing: isPushing, push: push) }
+            if let review, !isGone { remoteButtons(review) }
         }
         .padding(.vertical, 4)
     }
 
     private var isGone: Bool {
         path == nil || isMissing
+    }
+
+    private func remoteButtons(_ review: RepositoryReview) -> some View {
+        RepositoryRemoteButtons(review: review, isTransferring: isTransferring, pull: pull, push: push)
     }
 
     /// Where `HEAD` is: the checked-out branch, or the commit it is detached at.
@@ -632,8 +684,8 @@ private struct RepositoryRow: View {
         }
     }
 
-    /// What stands out at the row's end: that checks failed, and how many
-    /// commits there are to pull. The commits to push are on the button.
+    /// What stands out at the row's end: that checks failed. The commits
+    /// to pull and to push are on their buttons.
     @ViewBuilder
     private func marks(_ review: RepositoryReview) -> some View {
         if let first = review.failedChecks.first {
@@ -642,13 +694,6 @@ private struct RepositoryRow: View {
                 .foregroundStyle(CheckStatus.failure.color)
                 .accessibilityLabel("Checks failed on \(branches)")
                 .help("Checks failed on \(branches)")
-        }
-        if review.behind > 0 {
-            Label("\(review.behind)", systemImage: "arrow.down")
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("^[\(review.behind) commit](inflect: true) to pull")
-                .help("Commits to pull, as of the last fetch")
         }
     }
 }

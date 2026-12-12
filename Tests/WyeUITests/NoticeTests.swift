@@ -184,7 +184,7 @@ import Testing
             Notice(.warning, title: "Some Tags Weren’t Pushed", message: ""),
             Notice(RemoteError.nonFastForward(branch: "main"), during: "Force Push"),
         ]
-        let posted = ListPushes.notices(said: said, name: "app")
+        let posted = ListTransfers.notices(said: said, name: "app")
         #expect(posted.map(\.title) == ["Couldn’t Force Push “app”", "Some Tags Weren’t Pushed in “app”", "Pushed “app”"])
         #expect(posted.last?.recoveries == said.first?.recoveries)
 
@@ -192,13 +192,13 @@ import Testing
             branch: "refs/heads/topic", target: PushTarget(remote: "origin", branch: "topic"),
             setsUpstream: true, includingTags: false, force: false
         )
-        #expect(ListPushes.pushed(topic, name: "app").title == "Pushed “app”")
-        #expect(ListPushes.pushed(topic, name: "app").message == "Published “topic” to “origin/topic”.")
+        #expect(ListTransfers.pushed(topic, name: "app").title == "Pushed “app”")
+        #expect(ListTransfers.pushed(topic, name: "app").message == "Published “topic” to “origin/topic”.")
         var forced = topic
         forced.setsUpstream = false
         forced.force = true
         forced.includingTags = true
-        #expect(ListPushes.pushed(forced, name: "app").message == "Force pushed “topic” to “origin/topic”, with every tag.")
+        #expect(ListTransfers.pushed(forced, name: "app").message == "Force pushed “topic” to “origin/topic”, with every tag.")
     }
 
     @Test func theListsPushButtonSaysWhatItDoes() {
@@ -207,8 +207,39 @@ import Testing
             entries: [], commits: [], ahead: 1, behind: 0
         )
         #expect(review.pushHelp.hasPrefix("Push 1 commit to origin/main. Shows what will be pushed first"))
+        #expect(review.canPush && !review.canPull)
         review.upstream = nil
         #expect(review.pushHelp.hasPrefix("Publish this branch to its remote."))
+    }
+
+    @Test func theListsPullButtonSaysWhatItDoes() {
+        var review = RepositoryReview(
+            id: UUID(), name: "app", branch: "main", upstream: "origin/main", hasRemote: true,
+            entries: [], commits: [], ahead: 0, behind: 3
+        )
+        #expect(review.canPull && !review.canPush)
+        #expect(review.pullHelp.hasPrefix("Pull 3 commits from origin/main. Shows what will be pulled first"))
+        // What another branch has to pull, a pull here would not bring.
+        review.behind = 0
+        review.otherBranches = [BranchToPull(name: "release", upstream: "origin/release", behind: 2)]
+        #expect(!review.canPull)
+    }
+
+    @MainActor
+    @Test func aPullFromTheListSaysWhatItBrought() throws {
+        let commit = try #require(OID(hex: String(repeating: "a", count: 40)))
+        func message(_ result: PullResult, gained: Int) -> String? {
+            ListTransfers.pulled(result, gained: gained, branch: "main", name: "app")?.message
+        }
+        #expect(ListTransfers.pulled(.upToDate, gained: 0, branch: "main", name: "app")?.title == "Pulled “app”")
+        #expect(message(.upToDate, gained: 0) == "“main” was already up to date.")
+        #expect(message(.fastForwarded(to: commit), gained: 1) == "Pulled 1 commit into “main”.")
+        // The merge's own commit is not one of those pulled.
+        #expect(message(.merged(commit: commit), gained: 3) == "Merged 2 commits into “main”.")
+        #expect(message(.rebased(onto: commit), gained: 4) == "Rebased “main” onto the commits pulled.")
+        // The repository says these itself, with what there is to do.
+        #expect(message(.conflicts(paths: ["a.txt"]), gained: 0) == nil)
+        #expect(message(.rebaseStopped(at: commit, conflicts: ["a.txt"]), gained: 0) == nil)
     }
 
     @MainActor
