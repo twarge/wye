@@ -201,6 +201,32 @@ import Testing
         #expect(ListTransfers.pushed(forced, name: "app").message == "Force pushed “topic” to “origin/topic”, with every tag.")
     }
 
+    @Test func gettingOnWithSomethingElseSendsNoticesOff() {
+        let stood = NoticeDismissal.grace + .seconds(1)
+        func response(_ action: NoticeDismissal.Action, engaged: Bool = false) -> NoticeDismissal.Response {
+            NoticeDismissal.response(to: action, stoodFor: stood, isEngaged: engaged)
+        }
+        // A click anywhere but on the notices, which are theirs to use.
+        #expect(response(.pointer(onNotices: false)) == .dismiss)
+        #expect(response(.pointer(onNotices: true)) == .leave)
+        // Escape is for the notices alone; any other key goes on to what it was for.
+        #expect(response(.escape) == .dismissAndConsume)
+        #expect(response(.key(movesFocus: false, isRepeat: false)) == .dismiss)
+        // Tab may be on its way to a notice's buttons, and a key held down began before.
+        #expect(response(.key(movesFocus: true, isRepeat: false)) == .leave)
+        #expect(response(.key(movesFocus: false, isRepeat: true)) == .leave)
+        // After a click on a notice, keys are for it: its text, to copy.
+        #expect(response(.key(movesFocus: false, isRepeat: false), engaged: true) == .leave)
+        #expect(response(.escape, engaged: true) == .dismissAndConsume)
+    }
+
+    @Test func aNoticeJustShownIsNotSentOffByWhatWasUnderWay() {
+        for action in [NoticeDismissal.Action.pointer(onNotices: false), .escape, .key(movesFocus: false, isRepeat: false)] {
+            #expect(NoticeDismissal.response(to: action, stoodFor: .milliseconds(100), isEngaged: false) == .leave)
+            #expect(NoticeDismissal.response(to: action, stoodFor: NoticeDismissal.grace, isEngaged: false) != .leave)
+        }
+    }
+
     @Test func theListsPushButtonSaysWhatItDoes() {
         var review = RepositoryReview(
             id: UUID(), name: "app", branch: "main", upstream: "origin/main", hasRemote: true,

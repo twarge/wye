@@ -2,10 +2,11 @@ import SwiftUI
 
 extension View {
     /// Shows a window's notices in a strip at its top, over the content and
-    /// out of its way: nothing waits for them to be dismissed. `model` is
-    /// the repository the window shows, for the recoveries that act on one.
-    /// `also` is a second set shown above them: the window's own, where the
-    /// strip is a repository's.
+    /// out of its way: nothing waits for them to be dismissed, and getting
+    /// on with anything else in the window, or Escape, sends them off
+    /// (`NoticeDismissal`). `model` is the repository the window shows, for
+    /// the recoveries that act on one. `also` is a second set shown above
+    /// them: the window's own, where the strip is a repository's.
     func noticeStrip(_ center: NoticeCenter, model: RepositoryModel? = nil, also: NoticeCenter? = nil) -> some View {
         modifier(NoticeStripModifier(center: center, model: model, also: also))
     }
@@ -53,11 +54,40 @@ struct NoticeStripModifier: ViewModifier {
                     }
                     NoticeStrip(center: center, model: model)
                 }
+                .background {
+                    // As large as the notices, to tell a click on them
+                    // from one anywhere else; only while some stand.
+                    if !newest.isEmpty {
+                        NoticeActionCatcher(newest: newest, dismiss: dismissAll)
+                            .allowsHitTesting(false)
+                        #if !os(macOS)
+                        // Escape, from a keyboard: the Mac's catcher sees
+                        // the key itself. Of no size, so that a touch on a
+                        // notice does not land on it.
+                        Button("Dismiss All", action: dismissAll)
+                            .keyboardShortcut(.cancelAction)
+                            .frame(width: 0, height: 0)
+                            .opacity(0)
+                            .accessibilityHidden(true)
+                        #endif
+                    }
+                }
                 .frame(maxWidth: 680)
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
             }
         }
+    }
+
+    private func dismissAll() {
+        also?.dismissAll()
+        center.dismissAll()
+    }
+
+    /// The notice each strip shows in full: when one changes, the wait
+    /// before it can be sent off starts again.
+    private var newest: [Notice.ID] {
+        [also?.notices.first?.id, center.notices.first?.id].compactMap { $0 }
     }
 }
 

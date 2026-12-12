@@ -119,6 +119,54 @@ enum NoticeText {
     }
 }
 
+/// What something done in a window does to the notices standing in it:
+/// getting on with anything else sends them off, and so does Escape.
+/// Pure, so it can be tested without a window.
+enum NoticeDismissal {
+    /// Something done in the window the notices stand in.
+    enum Action: Hashable, Sendable {
+        /// A click or a touch; `onNotices` when it landed on the notices
+        /// themselves, whose buttons and text are theirs to use.
+        case pointer(onNotices: Bool)
+        case escape
+        /// Any other key. `movesFocus` for Tab, which only moves the
+        /// keyboard on, perhaps to a notice's buttons; `isRepeat` for a
+        /// key held down since before.
+        case key(movesFocus: Bool, isRepeat: Bool)
+    }
+
+    enum Response: Hashable, Sendable {
+        /// The notices stand, and what was done goes on as it would.
+        case leave
+        /// The notices go, and what was done goes on as it would.
+        case dismiss
+        /// The notices go and nothing else happens: it was for them.
+        case dismissAndConsume
+    }
+
+    /// How long a notice stands, in a window that is in front, before what
+    /// is done there sends it off: a click or a key already under way as
+    /// it appeared was not an answer to it, and it has not been read.
+    static let grace: Duration = .milliseconds(800)
+
+    /// - Parameters:
+    ///   - stoodFor: How long the newest notice has stood in front.
+    ///   - isEngaged: Whether the last click or touch landed on the
+    ///     notices: text is selected in one, to copy, or its details are
+    ///     being read. Keys then leave them be, except Escape.
+    static func response(to action: Action, stoodFor: Duration, isEngaged: Bool) -> Response {
+        guard stoodFor >= grace else { return .leave }
+        switch action {
+        case .pointer(let onNotices):
+            return onNotices ? .leave : .dismiss
+        case .escape:
+            return .dismissAndConsume
+        case .key(let movesFocus, let isRepeat):
+            return movesFocus || isRepeat || isEngaged ? .leave : .dismiss
+        }
+    }
+}
+
 /// The notices standing in one window, most recent first. A value, so its
 /// rules can be tested without a window.
 struct NoticeQueue: Hashable, Sendable {

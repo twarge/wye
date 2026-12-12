@@ -24,7 +24,6 @@ struct RepositoryView: View {
             .opensCommitWindows(model)
             .diffSupport(model)
             .repositoryWindowServices(model)
-            .modifier(notices(perColumn: false))
             .branchingSheets(model)
             .remoteDialogs(for: model)
             .fileRequestDialogs(model)
@@ -88,8 +87,9 @@ struct RepositoryView: View {
                             }
                     }
             } detail: {
-                detailColumn
+                detail
             }
+            .modifier(notices(inLastColumn: true))
         }
         .focusedSceneValue(\.detailVisibility, $showsDetail)
         #else
@@ -102,7 +102,8 @@ struct RepositoryView: View {
                 // compact beside the other columns too.
                 .environment(\.showsColumnsSideBySide, sizeClass != .compact)
         } detail: {
-            detailColumn
+            detail
+                .modifier(notices(inLastColumn: true))
         }
         #endif
     }
@@ -120,7 +121,7 @@ struct RepositoryView: View {
 
     private var sidebar: some View {
         SidebarView(model: model)
-            .modifier(notices(perColumn: true))
+            .modifier(notices(inLastColumn: false))
             // Opens at its narrowest, which still shows “Working Copy” whole.
             .navigationSplitViewColumnWidth(min: 170, ideal: 170, max: 380)
             #if os(iOS)
@@ -139,7 +140,7 @@ struct RepositoryView: View {
 
     private var list: some View {
         content
-            .modifier(notices(perColumn: true))
+            .modifier(notices(inLastColumn: false))
             // The window stands for the repository's folder: on macOS the
             // title gets the folder's icon, to drag, and a menu of the
             // folders that enclose it.
@@ -147,11 +148,6 @@ struct RepositoryView: View {
             // On the list's column, so it shows whatever the sidebar selects.
             .remoteControls(for: model)
             .undoControls(for: model)
-    }
-
-    private var detailColumn: some View {
-        detail
-            .modifier(notices(perColumn: true))
     }
 
     /// What the history on screen depends on: the sidebar's selection and,
@@ -164,17 +160,20 @@ struct RepositoryView: View {
         var isRead = false
     }
 
-    /// The strip of notices, over the whole window where the columns sit
-    /// side by side. On an iPhone one column fills the screen under its
-    /// own bar, so each carries the strip below that bar: over the window
-    /// it would cover the bar's buttons.
+    /// The strip of notices, at the top of the split view's last column
+    /// where the columns sit side by side: on the Mac that is the list and
+    /// the detail together. It stands there below the toolbar. Over the
+    /// whole split view, which reaches up to the top of the window, it
+    /// stood under the toolbar, whose buttons it hid and which kept the
+    /// clicks meant for its own. On an iPhone one column fills the screen
+    /// under its own bar, so each carries the strip below that bar.
     ///
     /// The window's own notices show too: adding or opening another
     /// repository can fail while this one is on screen.
-    private func notices(perColumn: Bool) -> NoticeStripModifier {
+    private func notices(inLastColumn: Bool) -> NoticeStripModifier {
         NoticeStripModifier(
             center: model.notices, model: model, also: actions?.notices,
-            isShown: perColumn == (sizeClass == .compact)
+            isShown: inLastColumn || sizeClass == .compact
         )
     }
 
