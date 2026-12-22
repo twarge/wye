@@ -1,26 +1,16 @@
 # Roadmap
 
-What Wye needs to be a complete git client, roughly in the order planned.
-Tick an item when it lands on main.
+Check off each item when it lands on `main`. Items follow the planned order roughly.
 
 ## Remotes
 
 - [x] Fetch, pull and push over HTTPS, with progress and cancellation.
 - [x] Credentials: personal access tokens stored in the Keychain.
-- [x] SSH remotes (`ssh://` and `user@host:path`), with Ed25519, ECDSA and RSA
-      keys created or imported in the app and kept in the Keychain, and
-      host keys checked against Wye's own known hosts. libgit2 is still built
-      without SSH: the connection is made in Swift (swift-nio-ssh on
-      CryptoKit) and plugged into libgit2 as a transport. RSA keys, which
-      swift-nio-ssh does not have, are added to a copy of it kept in
-      Vendor/swift-nio-ssh, on the Security framework; only the SHA-2
-      signatures (`rsa-sha2-256`, `rsa-sha2-512`), and no key under 2048 bits.
-      A server's second step after the key (keyboard-interactive), added to
-      the same copy, is taken when it asks nothing; one that asks a question
-      ends the login with the question in the error. The key exchange is a
-      post-quantum hybrid with a server that has it, also added to the
-      copy: CryptoKit's ML-KEM-768 with X25519 (`mlkem768x25519-sha256`).
-- [x] Clone, into a chosen folder on macOS (a watched folder or the one set in Settings to start with) and into Documents on iOS.
+- [x] Support `ssh://` and `user@host:path` remotes. Generate or import Ed25519,
+      ECDSA and RSA keys, store them in the Keychain and check host keys
+      against Wye’s known hosts.
+- [x] Clone into Documents on iOS or a chosen folder on macOS. On Mac, start
+      in a watched folder or the folder selected in Settings.
 - [x] Add, rename and remove remotes; track a remote branch on checkout.
 - [x] Pull by merge, rebase or fast-forward only, with autostash; sync;
       push to any remote and name; fetch options; relative remote URLs.
@@ -28,6 +18,20 @@ Tick an item when it lands on main.
 - [x] Prune a remote without fetching; push any commit to a chosen remote branch;
       open the hosting service's page for a new pull request.
 - [ ] Hosting accounts (pull requests, repository lists).
+
+### SSH transport
+
+Wye registers a Swift transport with libgit2, which builds without SSH.
+The copy of swift-nio-ssh in `Vendor/swift-nio-ssh` uses CryptoKit and adds
+three features beyond upstream support at the time of integration.
+
+- RSA uses the Security framework. Keys must be at least 2048 bits and
+  signatures must use `rsa-sha2-256` or `rsa-sha2-512`.
+- After public-key authentication, Wye accepts a keyboard-interactive step
+  with no prompts. If the server asks a question, login fails and the error
+  includes the question.
+- With compatible servers, Wye negotiates CryptoKit’s hybrid ML-KEM-768
+  and X25519 key exchange (`mlkem768x25519-sha256`).
 
 ## Working copy
 
@@ -38,7 +42,7 @@ Tick an item when it lands on main.
 - [x] Stash: save, apply, pop and drop; snapshots that keep the changes in place;
       a branch from a stash; a stash as a patch.
 - [x] Resolve merge conflicts.
-- [x] Notice changes on disk and refresh without being asked.
+- [x] Refresh automatically when files change on disk.
 - [ ] Image diffs; syntax colouring; side-by-side diffs.
 - [x] Ignore files from their menu, edit the ignore rules; stop tracking and
       assume unchanged.
@@ -70,9 +74,9 @@ Tick an item when it lands on main.
 - [x] Publish tags.
 - [x] Reset to a commit.
 - [x] Group branches by folder in the sidebar.
-- [x] Pin and archive branches (automatically after a time, if asked); merged and
-      stale marks.
-- [x] A revision picker to check out, reset, merge with or rebase on anything.
+- [x] Pin and archive branches. Optionally archive them after a delay.
+      Mark merged and stale branches.
+- [x] Pick any revision for checkout, reset, merge or rebase.
 - [x] Complete context menus for commits, the working copy, branches, remotes,
       remote branches, tags, stashes, submodules and worktrees, on macOS and iOS.
 - [x] Submodules: update, add, remove. Worktrees: add, remove, open.
@@ -81,10 +85,8 @@ Tick an item when it lands on main.
 ## App
 
 - [ ] App icon.
-- [ ] Localisation. The string catalogs are in place and `make strings`
-      keeps them current; there are no translations yet, and sentences
-      built in code (the intents' answers, counts with plurals) are not
-      yet looked up in them.
+- [ ] Localisation. Run `make strings` to update the catalogs. Translations
+      and catalog lookups for intent replies and plural counts are pending.
 - [x] Repository groups and search in the repository list.
 - [x] Quick open; a full menu bar and keyboard shortcuts on macOS.
 - [ ] Commit signing.
@@ -96,9 +98,7 @@ Tick an item when it lands on main.
 - The user's own `~/.gitconfig` and SSH keys are outside the sandbox, so Wye
   keeps its own configuration, keys and known hosts. An existing key can be
   imported from its file.
-- iOS has no recursive file watcher. Wye sees changes to git's own state
-  and to the top two levels of the working tree as they happen; an edit
-  deeper down, or one that rewrites a file in place, shows when Wye comes
-  back to the front or after the next refresh.
-- The first page of a very large history is slow, because the commits are
-  sorted before any are shown.
+- iOS lacks a recursive file watcher. Wye detects Git state changes and
+  watches the top two levels of the working tree. Refresh or return to Wye
+  to see deeper changes and in-place rewrites.
+- Large histories load slowly because Wye sorts all commits before the first page is shown.

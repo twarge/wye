@@ -1,14 +1,13 @@
 # App Store submission
 
-How Wye gets from a commit to App Store review, for iOS (iPhone and iPad)
-and macOS, and the answers App Store Connect asks for. The setup is the same
-as Twarge's other apps: `.github/workflows/ci.yml` builds and tests every
-push, and `.github/workflows/appstore.yml` archives, signs and uploads.
+As in Twarge’s other apps, `.github/workflows/ci.yml` builds and tests each
+push. `.github/workflows/appstore.yml` archives, signs and uploads Wye for
+iOS (iPhone and iPad) and macOS.
 
 ## Once: repository secrets
 
-Settings ▸ Secrets and variables ▸ Actions, on the repository (or inherited
-from the organization, where the other Twarge apps already have them):
+Check which secrets the repository inherits from the organization. Add any
+missing values under Settings ▸ Secrets and variables ▸ Actions.
 
 | Secret | What it is |
 | --- | --- |
@@ -18,13 +17,12 @@ from the organization, where the other Twarge apps already have them):
 | `BUILD_CERTIFICATE_BASE64` | An Apple Development `.p12` for team 257KW9ZJFP, base64-encoded. |
 | `P12_PASSWORD` | The password the `.p12` was exported with. |
 
-The API key is made at App Store Connect ▸ Users and Access ▸ Integrations ▸
-App Store Connect API, with the Admin role, which cloud signing needs. The
-workflow checks the shape of each secret before using it and never prints
-one.
+Create the key in App Store Connect ▸ Users and Access ▸ Integrations ▸
+App Store Connect API. Cloud signing requires the Admin role. The workflow
+checks each secret’s format without printing its value.
 
-Both workflows run on the `xcode-27` runner with Xcode 27.1 selected through
-`DEVELOPER_DIR`; the repository must have access to that runner group.
+Grant the repository access to the `xcode-27` runner group. Both workflows
+select Xcode 27.1 through `DEVELOPER_DIR`.
 
 ## Once: the App Store Connect record
 
@@ -55,11 +53,10 @@ The app carries four extensions, each with its own bundle ID under the app's:
 | WyeFiles | `com.twarge.app.wye.files` | iOS | The Wye location in the Files app (a File Provider extension). |
 | WyeFinder | `com.twarge.app.wye.finder` | macOS | Badges on changed files and Open in Wye in the Finder (a Finder Sync extension). |
 
-The app writes the repositories' status where the widget reads it, the
-share extension leaves an address for the app, and the repositories shown
-in the Files app live in the File Provider's storage, all through one app
-group, `group.com.twarge.app.wye`, named in
-`Sources/WyeShared/SharedContainer.swift` and in the entitlements:
+The app and extensions share `group.com.twarge.app.wye`. Wye writes
+repository status there for widgets. The share extension passes clone URLs
+through the group, and the File Provider stores repositories there for Files.
+Check the group ID in `Sources/WyeShared/SharedContainer.swift` and these entitlements.
 
 - iOS: `App/Wye-iOS.entitlements`,
   `Extensions/Widgets/Widgets-iOS.entitlements`,
@@ -74,37 +71,36 @@ group, `group.com.twarge.app.wye`, named in
   ones included. (The Mac had the team-prefixed
   `257KW9ZJFP.com.twarge.app.wye` before, which needs none.)
 
-What the owner has to do once, in Certificates, Identifiers & Profiles:
+### Register the group and extension IDs
 
-1. Identifiers ▸ App Groups ▸ +: register `group.com.twarge.app.wye`
-   (description "Wye").
-2. Identifiers ▸ App IDs: register `com.twarge.app.wye.widgets`,
-   `com.twarge.app.wye.share`, `com.twarge.app.wye.files` and
-   `com.twarge.app.wye.finder` as explicit App IDs (platform iOS, macOS
-   checked too for the widgets one; for the share and files ones iOS is
-   enough; the finder one is macOS only).
-3. On each of the five App IDs (`com.twarge.app.wye`, `.widgets`,
-   `.share`, `.files`, `.finder`), enable **App Groups** and choose
-   `group.com.twarge.app.wye`. The files one needs no other capability:
-   a File Provider extension is an ordinary app extension.
-4. Nothing else changes: the extensions are embedded in the app, ship in
-   the same archive and upload, and need no App Store Connect record of
-   their own. Cloud signing (`-allowProvisioningUpdates` with the API key)
-   makes their profiles once the identifiers exist; if it reports that a
-   profile does not include the App Groups entitlement, the step above was
-   missed for that identifier.
+In Certificates, Identifiers & Profiles, the owner completes these steps once.
 
-A local Mac build is signed with the development certificate and, for the
-app, its widgets and the Finder extension, a Mac team provisioning profile
-that names the group (the Files and share extensions are iOS only and are
-not in the Mac build). Xcode's automatic signing makes those profiles when
-signed in to the team, registering the group for them
-(`REGISTER_APP_GROUPS` in the project), and `make build` uses them once
-they are there. The Simulator needs no profile, and CI builds with
-`CODE_SIGNING_ALLOWED=NO`.
-Building for a real iPhone or iPad from Xcode does need the identifiers
-above (Xcode's automatic signing can register them itself when signed in
-to the team).
+1. Under Identifiers ▸ App Groups ▸ +, register `group.com.twarge.app.wye`
+   with the description "Wye".
+2. Under Identifiers ▸ App IDs, register the four explicit extension IDs
+   in the table above. Select the platforms listed for each target.
+3. Enable **App Groups** on `com.twarge.app.wye` and all four extension IDs.
+   Select `group.com.twarge.app.wye` on each. The File Provider extension
+   needs no additional capability.
+
+The extensions ship in the app archive and share its App Store Connect
+record. Cloud signing (`-allowProvisioningUpdates` with the API key) creates
+the profiles. If a profile lacks the App Groups entitlement, repeat step 3
+for that identifier.
+
+### Local signing
+
+Sign in to the team in Xcode and enable automatic signing. For a Mac build,
+Xcode uses the development certificate and creates Mac team profiles for
+the app, widgets and Finder extension. Each profile must include the group.
+The project sets `REGISTER_APP_GROUPS` so Xcode can register it.
+Once the profiles exist, `make build` uses them.
+
+The Files and share extensions ship only on iOS. A physical iPhone or iPad
+requires registered identifiers, which automatic signing can create.
+The simulator needs no profile. CI sets `CODE_SIGNING_ALLOWED=NO`.
+
+### System integration
 
 Siri, Shortcuts and Spotlight need no setup: the App Intents (Pull, Fetch,
 Push, Open, Get Status, Commit, Check Out, Stash for a repository, and
@@ -121,14 +117,12 @@ on in the background, and `processing` under `UIBackgroundModes`.
 
 ## iCloud
 
-Two things use the user's iCloud, both off until the user turns them on.
+Both iCloud features default to off.
 
-- **SSH keys in iCloud Keychain** (Settings ▸ SSH Keys). Needs nothing
-  from the developer account: the keys are ordinary Keychain items marked
-  to sync.
+- **SSH keys in iCloud Keychain** (Settings ▸ SSH Keys). Wye marks ordinary
+  Keychain items for sync. No developer account changes are needed.
 - **Settings sync** (Settings ▸ System on the Mac, Settings ▸ iCloud on
-  iOS), through iCloud's key-value store. It is switched on in the build
-  by three things, which go together:
+  iOS). Wye uses iCloud’s key-value store. Check all three build settings.
 
   1. Certificates, Identifiers & Profiles ▸ Identifiers ▸
      `com.twarge.app.wye`: **iCloud** enabled (no container is needed for
@@ -151,21 +145,19 @@ Two things use the user's iCloud, both off until the user turns them on.
 
 ## Each release
 
-1. Bump `MARKETING_VERSION` in `Wye.xcodeproj/project.xcproj` (the
-   project's two configurations, which every target inherits so the app and
-   its extensions always carry the same version), or leave it and give the
-   version when running.
-2. Either push a tag, `git tag v0.2.0 && git push origin v0.2.0`, or run
-   **App Store** from the Actions tab (Run workflow), optionally with a
-   version.
-3. The workflow runs CI first (tests, and Release builds for macOS and the
-   iOS Simulator), then for iOS and then macOS: checks the version is higher
-   than the last approved one (`scripts/check-appstore-version.swift`),
-   archives with build number `<run>.<attempt>`, and exports with
-   `destination: upload`, which sends the build to App Store Connect. The
-   archive, with its dSYMs, is kept as a workflow artifact for 90 days.
-4. When the builds finish processing, choose them on each platform's version
-   page (or in TestFlight), and submit for review.
+1. Set `MARKETING_VERSION` in both project configurations in
+   `Wye.xcodeproj/project.xcproj`. All targets inherit it so the extensions
+   match the app. You can also supply the version when running the workflow.
+2. Push a tag (`git tag v0.2.0 && git push origin v0.2.0`) or choose
+   Actions ▸ **App Store** ▸ Run workflow and optionally enter a version.
+3. Wait for CI to finish the tests and Release builds for macOS and the
+   iOS Simulator. The workflow processes iOS first, then macOS. For each,
+   `scripts/check-appstore-version.swift` checks that the version exceeds
+   the last approved version. The workflow archives build `<run>.<attempt>`
+   and exports with `destination: upload` to App Store Connect. GitHub
+   retains the archive and dSYMs as a workflow artifact for 90 days.
+4. After processing, select the builds on each platform’s version page
+   (or in TestFlight) and submit for review.
 
 A release can be reproduced locally with the same flags, given the API key:
 
@@ -176,26 +168,24 @@ make archive upload PLATFORM=iOS \
 
 ## Review notes
 
-Paste into App Review Information ▸ Notes (no sign-in is needed, so leave
-the demo account empty):
+Replace the repository placeholder before pasting these notes into
+App Review Information ▸ Notes. Leave the demo account blank.
 
-> Wye is a git client: it shows and edits git repositories, the folders
-> developers keep source code in under version control. It has no account
-> of its own and needs no sign-in.
+> Wye is a Git client for browsing and editing repositories. You can use
+> it without creating an account or signing in.
 >
-> The app reads and writes only folders the user chooses. On the Mac that
-> is through the Open panel (the app is sandboxed, with the user-selected
-> read-write entitlement and security-scoped bookmarks so the repository
-> list survives a relaunch). On iPhone and iPad it is folders picked in the
-> Files picker, and repositories cloned or created in the app, which are
-> kept in the app's own storage and shown in the Files app as the "Wye"
-> location through the app's File Provider extension, so other apps can
-> open and edit them in place. (Repositories from earlier versions are in
-> the app's Documents folder, which the Files app also shows.)
+> Wye reads and writes folders you select. On Mac, choose a folder in the
+> Open panel. The sandboxed app uses the user-selected read-write entitlement
+> and security-scoped bookmarks to retain access across launches.
 >
-> To try it: choose Clone, enter a public HTTPS repository URL such as
-> REPLACE-WITH-A-SMALL-PUBLIC-REPOSITORY, and open it. The history, a
-> commit's changes and the working copy can all be explored without any
+> On iPhone and iPad, select a folder in the Files picker. Wye stores new
+> and cloned repositories in its own storage. Its File Provider extension
+> exposes them under "Wye" in Files so other apps can edit them in place.
+> Older repositories remain visible in the app’s Documents folder in Files.
+>
+> Choose Clone, enter a public HTTPS URL such as
+> REPLACE-WITH-A-SMALL-PUBLIC-REPOSITORY and open the repository.
+> Browse history, inspect a commit or explore the working copy without
 > credentials. Pushing to a remote needs the user's own access token for
 > that host, which is stored in the Keychain and sent only to that host.
 > SSH remotes log in with an SSH key the user creates or imports in
@@ -214,8 +204,8 @@ HTTPS through the system TLS stack and the Keychain: libgit2 is built
 against Secure Transport with no crypto library of its own, and its SHA-1
 and SHA-256 hashing is not encryption.
 
-**SSH changes this, and the answer needs the owner's decision before the
-next upload.** What is in the app now:
+**Before the next upload, the owner needs to reassess the exemption for SSH.**
+The current implementation uses the following components.
 
 - The SSH protocol (key exchange, encrypted transport, public-key login) is
   implemented inside the app by swift-nio-ssh, Apple's open-source Swift
@@ -235,12 +225,11 @@ next upload.** What is in the app now:
 - All of it is standard, published algorithms in a standard protocol, in a
   free, open-source, mass-market app.
 
-Apple's exemption for apps whose encryption is "limited to that within the
-operating system" plainly covered HTTPS through the system. Whether an SSH
-implementation in the app, built on the system's primitives, still falls
-under it is not clear-cut, so this was left unchanged rather than decided
-here. To re-check in App Store Connect (App Information ▸ App Encryption
-Documentation, or the questions it asks when the key is removed):
+The original answer relied on Apple’s exemption for encryption "limited
+to that within the operating system". The open question is whether that
+exemption covers an in-app SSH implementation using system primitives.
+Review App Information ▸ App Encryption Documentation in App Store Connect
+or remove the key to see the questions.
 
 1. "Does your app use encryption?" — yes, now beyond HTTPS.
 2. Whether it qualifies for an exemption: either the operating-system one,
@@ -268,7 +257,7 @@ declares the required-reason APIs the app and its compiled-in libgit2 use:
 | System boot time | 35F9.1 | libgit2's monotonic clock (`mach_absolute_time`) times progress and seeds its random numbers. |
 | User defaults | CA92.1 | SwiftUI scene storage and the app's own preferences. |
 
-A privacy policy URL is still required: a short page saying the above.
+Provide a privacy policy URL that explains these practices.
 
 ## Age rating
 
@@ -284,7 +273,7 @@ platform).
   reaches the developer, so the answers above stand; say so in the review
   notes if asked.
 - **Apple Intelligence**: drafting a commit message runs on the device
-  with the system's model and sends nothing anywhere.
+  with the system's model without sending the changes off device.
 
 - **Screenshots**, made from the app:
   - iPhone 6.9" display: 1320 × 2868 (or 1290 × 2796), portrait, 1–10.

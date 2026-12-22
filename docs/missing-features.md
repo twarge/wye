@@ -1,21 +1,18 @@
 # Missing features
 
-Everything a complete desktop git client offers that Wye does not do yet,
-found by walking through the menus, right-click menus and screens of an
-established one and comparing them with Wye. [plan.md](plan.md) says how
-features should be built; [roadmap.md](roadmap.md) is the short checklist.
+This inventory compares Wye with the menus and workflows of an established
+desktop Git client. See [plan.md](plan.md) for design decisions and
+[roadmap.md](roadmap.md) for milestones.
 
-Each item is marked:
-
-- **Missing** — nothing there yet.
-- **Partial** — the engine or a narrower form exists; what is lacking is named.
-- **Not planned** — cannot work in the App Store sandbox, or out of scope.
+**Done** entries describe the available controls. **Partial** entries list
+remaining gaps. **Missing** features have no implementation. **Not planned**
+covers sandbox restrictions and features outside the project’s scope.
 
 ## Windows and navigation
 
 | Feature | Status |
 | --- | --- |
-| Tabs: several repositories in one window, Show All Tabs, Move Tab to New Window | Done. Window tabs on macOS (⌘T), with the system's Show All Tabs and Move Tab to New Window; quick open's ⌘↩ opens a repository in a new tab. An iPad has windows instead: a repository in quick open opens in one of its own from its menu, by touch and hold. |
+| Tabs: several repositories in one window, Show All Tabs, Move Tab to New Window | Done. On macOS, use ⌘T or press ⌘↩ in quick open. On iPad, touch and hold a repository in quick open to open it in a separate window. |
 | Back / Forward through the views visited (⌘[ ⌘]) | Done. ⌘[ and ⌘], and toolbar buttons; up to 50 places per window. |
 | Open Recent menu | Done. File ▸ Open Recent, with Clear Menu. |
 | "Show HEAD Branch" (⌘0): jump to the checked-out branch's history | Done. View ▸ Show HEAD selects `HEAD`'s commit in the history. |
@@ -23,21 +20,46 @@ Each item is marked:
 | Open in Terminal | Not planned (sandbox) |
 | Quick actions: one palette that runs any command, not only navigation | Done. Quick open (⇧⌘O) jumps to repositories, branches and tags and runs commands. |
 | Activity window: a log of every operation with its output and errors | Done. Window ▸ Activity on macOS, a sheet on iOS; kept for the session. Network operations keep what the server said (a hook's refusal, a link). The library's Activity button counts failures not yet looked at. |
-| Errors that do not stop the window | Done. A failure shows as a notice in a strip at the top of the window, named after what failed, with a button for what would fix it (Pull, Fetch, Show Working Copy, Open Settings) and the server's own words behind Show Details. The strip stands below the toolbar, over the list and the details, and goes when the window is used for something else: a click or a tap anywhere but on a notice, a key on the Mac, or Escape. A notice just shown stays for a moment first, and one in a window that is not in front stays until the window is. Sheets and settings show theirs in place. Alerts remain only where something must be typed or confirmed. After a push, a link the server sends becomes a Create Pull Request button. |
+| Nonblocking errors | Done. A notice below the toolbar identifies the failed operation and offers a recovery action. |
 | Customizable toolbar | Missing |
 | Copy file path, copy commit info (hash, author, date, subject) | Done. File paths (relative and full) from the working copy and commit detail; the repository's and a worktree's folder; a commit's hash or its info, for one commit or several; a branch's, remote branch's or tag's name. |
+
+### Error notices
+
+The notice spans the list and detail panes. Use Pull, Fetch, Show Working
+Copy or Open Settings to recover, or Show Details to read the server response.
+After a push, a server-provided link appears as a Create Pull Request button.
+
+New notices stay visible briefly. Click or tap outside a notice to dismiss it,
+press Escape or use any key on Mac. Background windows retain notices until
+they come to the front. Sheets and settings show errors inline. Alerts require
+input or confirmation.
 
 ## Repository list
 
 | Feature | Status |
 | --- | --- |
-| See what wants attention in every repository at once | Done. In the list of repositories itself: a repository's row says what there is to look at and folds the particulars away beneath it, and a line at the top totals them. That is changed files or unpushed commits (with Push), commits to pull as of the last fetch, on the checked-out branch (with Pull, which opens the Pull sheet as Push opens the Push sheet) or on another local branch whose upstream is ahead of it, checks that failed on GitHub or GitLab for the newest pushed commit of an active branch (one the sidebar lists as neither stale nor archived), or an open pull request (merge request) that asks the signed-in account for review on GitHub, GitLab, Bitbucket or Gitea/Forgejo. The services are asked a few at a time, their answers kept for a while (ten minutes for pull requests; for checks as long as the history keeps them, and what an open repository's history hears of a commit's checks is taken here at once), and one that cannot be asked says nothing. |
+| Review all repositories | Done. Expand a row for details. The line above the list totals activity across repositories. |
 | Pull every repository | Done. Pull All, a few at a time, with a report that lists what failed or stopped on conflicts first. |
 | Find repositories by scanning folders on disk | Done. A watched folder lists every repository in it and follows as they come and go. |
 | Create a new empty repository | Done. New Repository… (⌃⌘N), with an optional README and .gitignore. |
 | Publish a local repository to a hosting service | Done. Publish to a signed-in service from the Working Copy row's menu when there is no remote. |
 | Hosting accounts: browse and clone your repositories on a service | Done. Clone from Account… in the clone sheet, for GitHub, GitLab, Bitbucket and Gitea/Forgejo. |
 | Repository description | Missing |
+
+### What each row shows
+
+- Changed files and unpushed commits. Push opens the Push sheet.
+- Incoming commits as of the last fetch, including other local branches
+  behind their upstreams. Pull opens the Pull sheet for the checked-out branch.
+- Failed GitHub or GitLab checks on the latest pushed commit of each active
+  branch. The sidebar excludes stale and archived branches from this count.
+- Open pull requests (merge requests on GitLab) requesting review from the
+  signed-in account on GitHub, GitLab, Bitbucket or Gitea/Forgejo.
+
+Wye queries services in small batches and omits unavailable results.
+It caches review requests for ten minutes. Checks use the history cache
+lifetime, and updates from an open repository’s history appear immediately.
 
 ## Working copy
 
@@ -49,10 +71,10 @@ Each item is marked:
 | Compare working tree to `HEAD`, working tree to index, index to `HEAD` as whole-tree views | Done. From the Working Copy row's menu and the Working Copy menu: every changed file with its diff, untracked files left out as git leaves them out. |
 | Snapshots: stash the changes and keep them in place | Done. Untracked files included, staged changes staged again; listed with the stashes, marked as snapshots. |
 | Stash only some files or hunks | Done. Selected files, folders, hunks or lines. |
-| See stashes in the history, like branches | Done. Each stash is a row of the sidebar's Stashes section and one commit in the full history, on the commit it was made on, with a Stash badge (Snapshot for a snapshot). Selecting one in the sidebar selects it in the history. Its menu, in either place, applies, pops or drops it and makes a branch of it. A history kept to chosen branches, and a search, list none; they are not counted among the commits. |
+| Stashes in history | Done. Select a stash under Stashes to jump to its base in full history. Each stash appears as a commit with a Stash or Snapshot badge. Either menu lets you apply, pop, drop or create a branch. Searches, branch-filtered histories and commit counts exclude stashes. |
 | Apply a patch file to the working copy; save changes as a patch | Done. Patches apply to the working copy; all, staged or selected changes save as a patch. |
 | Ignore a file, a folder or an extension from its menu; edit the ignore list | Done. In `.gitignore` or `.git/info/exclude`, offering to stop tracking files the rule matches; an editor in the working copy's menu. |
-| A global ignore list, for every repository | Done. Wye's own file, since the sandbox keeps it from `~/.config/git/ignore`: git on the command line does not read it. It starts with `.DS_Store` on macOS. Edited in Settings ▸ Repositories and as Every Repository in the ignore rules' editor. Not offered in a file's Ignore menu, whose rules name a place in one repository. |
+| Global ignore list | Done. Edit Settings ▸ Repositories or choose Every Repository in the ignore editor. File-level Ignore rules are repository-specific. The sandbox blocks `~/.config/git/ignore`, so Wye keeps a separate file that command-line Git ignores. On Mac it starts with `.DS_Store`. |
 | Stop tracking a file; mark assume-unchanged | Done |
 | Move a file to the Trash, rename it, open it, Quick Look it | Done. Rename stages the move as `git mv` does. Open is macOS only; on iOS the file's menu has Share instead, whose sheet lists the apps that open it and Save to Files. |
 | Restore one file from another revision | Done. From a file's menu in commit detail, into the working tree. |
@@ -84,7 +106,7 @@ Each item is marked:
 | Drag a commit onto a branch to cherry-pick; drag branches to merge or rebase | Done. Every drop asks before acting. |
 | Save a commit as a patch file; export a commit's files | Done. Save as Patch writes `git format-patch`'s format; Export Files writes the commit's files to a zip, as `git archive` does, executable bits and symbolic links kept and submodules as empty folders. `export-ignore` and `export-subst` are not applied, and archives past 4 GB or 65,535 files are refused (no Zip64). |
 | Compare a commit with any other revision from its menu | Done |
-| Show lost commits in the history (`git log --reflog`) | Done. View ▸ Show Lost Commits (Reflog), also in the history's More menu, lists the commits that only the reflogs of `HEAD` and the local branches still lead to, dimmed, among the others on the commits they were made on. Not in a history kept to chosen branches, nor in a search. |
+| Show lost commits in the history (`git log --reflog`) | Done. View ▸ Show Lost Commits (Reflog) also appears in the history’s More menu. Full history dims commits reachable only through the reflogs of `HEAD` and local branches, keeping them beside their parents. Searches and branch filters exclude them. |
 | Reveal a reference or a search result in the full history | Done for search results, commits in one branch's history, reflog entries, `HEAD`, branches, remote branches and tags. Not from the Compare sheet's commits, which show in the history when clicked. |
 | Edit a commit's message, author or date after the fact | Done. Any commit in the current history; warns when it is already on a remote. |
 | Interactive rebase: reorder, squash, fixup, reword, drop, edit | Done. Pick, reword, squash, fixup and drop, reordered by drag or command. Merge commits in the range are flattened. |
@@ -107,7 +129,7 @@ Each item is marked:
 | Rename and delete a remote branch | Done. A rename pushes the new name and deletes the old one. |
 | Pull one remote branch into the current branch from its menu | Done |
 | Move a local branch forward to its upstream without checking it out | Done. Fast-Forward to the branch it tracks, on a local branch's menu, when the branch has no commits of its own. Nothing is fetched; the checked-out branch takes the working tree with it. Undoable. |
-| Check out a commit by double-clicking it | Done. A double-click on macOS and a double tap on iOS, in the history. It checks out the local branch at the commit when there is one, the main branch first among several, and otherwise the commit with HEAD detached as Check Out in its menu does. Option-double-click opens the commit in a window of its own, as Open in New Window in that menu does. |
+| Check out a commit from history | Done. Double-click on Mac or double-tap on iOS. Like Check Out, this selects a local branch at that commit, preferring the main branch. Without a branch, it detaches HEAD. Option-double-click matches Open in New Window. |
 | Check out, reset, merge with or rebase on any revision, chosen by name or typed | Done. A revision picker from the Working Copy row's menu, the Repository menu and quick open. |
 | Push any commit to a chosen remote branch | Done. Push Revision To…, confirmed as a force push with lease when it would drop commits there. |
 | Make a branch from a stash (`git stash branch`) | Done. From the stash's menu, undoably. |
@@ -123,9 +145,9 @@ Each item is marked:
 
 | Feature | Status |
 | --- | --- |
-| SSH remotes, with keys generated or imported into the app | Done. Ed25519, ECDSA and RSA keys (RSA of 2048 bits or more, signing with SHA-2 only), made in the app or imported from an OpenSSH key file (passphrase-protected ones too); host keys checked against Wye's known hosts, with GitHub's, GitLab's and Bitbucket's built in. A server that wants a second, keyboard-interactive step after the key is let have it when the step asks nothing, as one that only checks the account does. The key exchange is post-quantum with a server that has it: ML-KEM-768 together with X25519 (`mlkem768x25519-sha256`). Not supported: ssh-agent, `~/.ssh/config`, jump hosts and proxies, agent forwarding, security keys (`sk-` keys), certificates, password login, a second step that asks a question (a one-time code, say), hashed known_hosts entries. Each stored key is offered in turn; there is no per-host choice of key yet. |
+| SSH remotes, with keys generated or imported into the app | Done. Wye checks host keys against its known hosts, including built-in entries for GitHub, GitLab and Bitbucket. See SSH limits below. |
 | Fetch with options: one remote, all, prune, tags | Done. libgit2 brings all of a remote's tags where git brings only those on fetched commits. |
-| Pull with options: rebase instead of merge, fast-forward only, autostash | Done. Pull opens a sheet first, as Push does: the remote, its branch, the branch it comes into, Rebase Instead of Merge and Stash and Reapply Local Changes, with a line saying what will happen and whether it would conflict. An Option-click on the toolbar button, or Pull Now, pulls the upstream straight away. Fast-forward only is the Pull By setting or `pull.ff = only`, which stands when the sheet does not rebase, and an item of the Pull button's menu. `pull.rebase`, `branch.<name>.rebase` and `pull.ff = only` are read; `pull.ff = false` is not. |
+| Pull options | Done. Like Push, Pull opens a sheet. Check the remote, source and destination branches, Rebase Instead of Merge and Stash and Reapply Local Changes. The sheet previews conflicts. Option-click the toolbar button or choose Pull Now to pull the upstream immediately. |
 | Sync: pull then push in one step | Done |
 | Stash automatically around pull, checkout, merge and rebase | Done. Ask, always or never, in Settings. A stash kept while an operation is stopped on conflicts is popped by hand. |
 | Prune obsolete remote branches from the remote's menu | Done. Prune asks the remote which branches it has, as `git remote prune` does, and fetches nothing; Fetch from the remote's menu prunes too. |
@@ -133,12 +155,42 @@ Each item is marked:
 | Open the remote, a branch or a commit on its website | Done. Remotes, remote branches and commits from their menus. |
 | Relative-path and `file://` remote URLs resolved as git resolves them | Done |
 | Pull requests: list, read, comment, create, check out, merge, close | Partial. List, read, comment, approve, create, check out, merge and close on GitHub, GitLab, Bitbucket and Gitea/Forgejo. Comments on diff lines are read-only. |
-| CI status of each commit in the history | Done for GitHub and GitLab, with an account signed in: one mark per commit, in a column of its own between the hash and the message, passed only if everything passed on every remote's service and failed if anything failed; a click or the pointer resting on it lists each check, a link to its page. Asked for many commits per request, kept between launches, and asked for again as answers age and after a push. View ▸ History ▸ Show CI Status, also in the column header's menu, shows or hides the column. Not on Bitbucket or Gitea/Forgejo yet. |
+| CI status in history | Done for signed-in GitHub and GitLab accounts. Bitbucket and Gitea/Forgejo are pending. Toggle View ▸ History ▸ Show CI Status or use the column header menu. |
 | Sign in to hosting services (OAuth device flow, tokens), several accounts | Partial. Several accounts per host with tokens. The OAuth device flow (GitHub, GitLab) needs client ids configured in the app. |
 | Manage SSH public keys on a service | Missing |
 | Proxy settings | Missing |
 | Subversion remotes | Not planned |
 | Code review services beyond pull requests | Not planned |
+
+### SSH limits
+
+Generate Ed25519, ECDSA or RSA keys or import OpenSSH key files, including
+passphrase-protected files. RSA requires at least 2048 bits and SHA-2 signatures.
+Wye offers each stored key in turn. You cannot select a key per host.
+
+Compatible servers negotiate hybrid ML-KEM-768 and X25519
+(`mlkem768x25519-sha256`). After key authentication, Wye accepts a
+keyboard-interactive account check only if it asks no questions.
+Prompts such as one-time codes are unsupported.
+
+Wye also lacks support for ssh-agent, `~/.ssh/config`, jump hosts, proxies,
+agent forwarding, security keys (`sk-` keys), certificates, password login
+and hashed known_hosts entries.
+
+### Pull configuration
+
+Select fast-forward only under Pull By or in the Pull button’s menu.
+Wye reads `pull.rebase`, `branch.<name>.rebase` and `pull.ff = only`.
+Fast-forward only applies when the sheet does not request a rebase.
+Wye ignores `pull.ff = false`.
+
+### CI results
+
+The column between hash and message shows one result per commit. All checks
+on every remote’s service must pass. Any failure marks the commit as failed.
+Click or hover over the result for links to individual checks. Wye batches
+requests across commits, caches results across launches and refreshes stale
+results and checks after a push.
 
 ## Submodules and worktrees
 
@@ -146,7 +198,7 @@ Each item is marked:
 | --- | --- |
 | Submodules: open as a repository, initialize, update, fetch, synchronize, check out a revision | Done. Update clones and recurses into nested submodules; relative URLs resolve against the superproject's remote as git does. Opens in a new tab on macOS, in the same window on iOS. |
 | Add a submodule; move, rename, delete one; change its URL | Done. Add clones with progress and can be cancelled; removing deletes its folder and its repository in `.git/modules`, after confirming. |
-| Update submodules automatically after checkout and pull | Done. On unless turned off in Settings: a checkout, pull, merge, rebase or reset updates the submodules whose recorded commit it changed, without asking. Turned off, they are left as they are. |
+| Update submodules automatically after checkout and pull | Done. By default, checkout, pull, merge, rebase and reset update only submodules whose recorded commit changed. Disable automatic updates in Settings to leave them untouched. |
 | Show a submodule's change in a diff as the range of commits | Done. Up to 50 commits each way, when the submodule is cloned; status says new commits, modified or untracked content. |
 | Worktrees: add, open, move, lock, remove | Done. Also prune. On macOS a new worktree goes into a folder the user picks; on iOS into Documents. A worktree Wye was not given asks for its folder when opened. |
 
@@ -188,6 +240,8 @@ Each item is marked:
   App Store.
 
 ## Suggested order
+
+The original sequence grouped work by dependency. Several groups have since shipped.
 
 1. **Daily use, no new dependencies:** undo, autostash, pull by rebase, sync,
    push to…, tag publishing, tree view of the working copy, ignore from the

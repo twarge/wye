@@ -1,109 +1,118 @@
 # Developing Wye
 
-README.md is Wye's page on [twarge.com](https://twarge.com/wye/), for people
-who use the app. This file is for working on it: what it is built on, what it
-does in detail, how to build it, and where things are.
+Wye compiles [libgit2](https://libgit2.org) from source so it can work inside
+the App Store sandbox without invoking `git`. The SSH transport uses
+[SwiftNIO SSH](https://github.com/apple/swift-nio-ssh) with CryptoKit and
+Apple’s Security framework for RSA keys.
 
-Wye is built for the App Store, so it runs in the sandbox and does not use
-the `git` command line tool. Everything goes through
-[libgit2](https://libgit2.org), compiled from source into the app. SSH
-connections are made in Swift with
-[SwiftNIO SSH](https://github.com/apple/swift-nio-ssh), on CryptoKit and,
-for RSA keys, the Security framework.
-
-## What works
-
-- **Repositories:** open one from any folder, or clone one over HTTPS or SSH.
-- **Sidebar:** branches grouped into folders, tags, remotes, stashes,
-  submodules, worktrees and the reflog, with ahead/behind counts; branches
-  can be pinned to the top or archived out of the way, and are marked when
-  merged into the main branch or stale. Every row has a full context menu,
-  on iOS by a long press.
-- **History:** a commit graph with reference badges, read a page at a time,
-  with each stash on the commit it was made on;
-  search by message, author, hash or path; compare two commits or branches;
-  export a commit's, branch's or tag's files as a zip.
-- **Commit detail:** the changes as diffs, or the files at that commit; file
-  history and blame.
-- **Working copy:** stage and unstage files, hunks or single lines; discard,
-  where on the Mac ⌘⌫ answers the question and Return does not;
-  commit and amend; stash, or snapshot the changes and keep them in place;
-  compare the working tree, the index and `HEAD` as a whole; resolve conflicts. Changed files as folder
-  trees, the staged apart from the unstaged; ignore, stop tracking, rename, trash or restore a file from
-  its menu; commit templates and recent messages; diff options for context
-  lines and whitespace.
-- **Branching:** merge, rebase, cherry-pick, revert and reset, onto any
-  revision picked by name or typed; create, rename and delete branches and
-  tags; a branch from a stash.
-- **Submodules:** initialize, update (recursively), fetch, synchronize, add,
-  move, change URL and remove; check out a revision inside one; open one as a
-  repository; a submodule's change in a diff lists the commits it brings.
-- **Worktrees:** add one for a branch, a new branch or a commit; lock, move,
-  remove and prune; open one as a repository.
-- **Remotes:** fetch, pull (merge, rebase or fast-forward only, stashing
-  local changes around it) and push with progress, sync, push to any remote
-  and name, push any commit to any remote branch, prune a remote without
-  fetching, publish and delete tags and remote branches, open remotes,
-  branches and commits on their website and start pull requests there;
-  access tokens kept in the Keychain.
-- **SSH:** `ssh://` and `user@host:path` remotes, logging in with Ed25519,
-  ECDSA or RSA keys created in Wye or imported from an OpenSSH key file, kept
-  in the Keychain; unknown or changed host keys are shown before connecting.
-  The key exchange is a post-quantum hybrid (ML-KEM-768 with X25519) with
-  servers that have it.
-- **Every repository at once:** the list of repositories says, on each
-  one's row, what is not committed or pushed there, what there is to pull,
-  on the checked-out branch or another, whether the checks of an active
-  branch failed, and which pull requests wait for your review, and folds
-  the files, commits and pull requests away beneath it; ⇧⌘R goes back to
-  it. Pull All (⌥⇧⌘P) brings every repository up to date and reports what
-  could not be pulled.
-- **Drag and drop:** a commit onto a branch to cherry-pick, onto the
-  Branches or Tags heading to name it, or out of the window as a patch
-  file; files out of the working copy or a commit; a patch file or other
-  files onto the working copy; a repository's address onto the list to
-  clone it.
-- **On the system:** Shortcuts and Siri actions (pull, push, fetch, commit,
-  check out, stash, pull all), widgets with Fetch and Pull buttons and for
-  the Lock Screen, a Fetch All control, notifications that can pull,
-  transfers that carry on in the background on iOS with their progress on
-  the Lock Screen; on the Mac a menu bar item and Finder badges, both
-  turned on in Settings.
-- **App:** notices changes other tools make and refreshes; a full menu bar
-  and keyboard shortcuts, also on iPad; window tabs on macOS (⌘T); quick open (⇧⌘O) for branches, tags
-  and repositories; repository groups, search and sorting.
-
-See [roadmap.md](roadmap.md) for what comes next,
-[missing-features.md](missing-features.md) for everything not built
-yet, and [app-store.md](app-store.md) for how releases are made.
+README.md doubles as the app page on [twarge.com](https://twarge.com/wye/).
+See [roadmap.md](roadmap.md) for milestones, [missing-features.md](missing-features.md)
+for feature coverage and [app-store.md](app-store.md) for releases.
 
 ## Building
 
-Requires Xcode 27 or later; the app runs on macOS 27 and iOS 27 or later.
-The first build fetches the Swift packages SSH is built on, at the versions
-pinned in `Package.resolved`.
+Use Xcode 27 or later. Wye runs on macOS 27 and iOS 27 or later.
+Clone with submodules to include libgit2. The first build downloads the SSH
+dependencies at the versions pinned in `Package.resolved`.
 
 ```bash
-git clone --recurse-submodules <this repository>
-```
-
-```bash
+git clone --recurse-submodules https://github.com/twarge/wye.git
+cd wye
 make run
 ```
 
-Or open `Wye.xcodeproj` and run the Wye scheme on a Mac, iPhone or iPad.
-`make test` runs the tests, `make ios` builds for the simulator and
-`make strings` brings the string catalogs up to date with the sources.
+You can also open `Wye.xcodeproj` and run the Wye scheme on a Mac, iPhone or iPad.
+
+- `make test` runs the tests.
+- `make ios` builds for the simulator.
+- `make strings` updates the string catalogs from source.
 
 ## Screenshots
 
-`scripts/screenshots.sh` remakes every screenshot in README.md, light and
-dark, on the Mac, iPhone and iPad, from a demo repository it makes afresh
-each time. `scripts/screenshots.sh --install` puts them in
-`docs/screenshots/` as AVIF, changing only the ones whose picture changed.
-`make screenshots` does the same. The Mac shots need Screen Recording
-permission for the terminal that runs it, and the Mac to themselves for a
-minute.
+Give the terminal Screen Recording permission and leave the Mac idle for
+about a minute during capture. Run `scripts/screenshots.sh` to recreate the
+light and dark README screenshots for Mac, iPhone and iPad. Each run builds
+a fresh demo repository.
+
+Run `scripts/screenshots.sh --install` or `make screenshots` to capture and
+install AVIF files in `docs/screenshots/`. The script replaces only images
+whose content changed.
+
+## What works
+
+### Navigation and history
+
+Open a local folder or clone over HTTPS or SSH. Wye refreshes when other
+tools change the repository. Group, search and sort repositories in the list.
+Quick open (⇧⌘O) finds repositories, branches and tags. The full menu bar
+and shortcuts also work on iPad. On macOS, ⌘T opens a tab.
+
+The sidebar groups branches into folders and shows ahead/behind counts,
+tags, remotes, stashes, submodules, worktrees and the reflog. Pin or archive
+branches and check which are stale or merged into the main branch.
+Every row has a context menu. On iOS, touch and hold to open it.
+
+The graph loads in pages, labels references and shows each stash against
+its base commit. Search by message, author, hash or path. Compare two commits
+or branches, inspect diffs, browse files at a commit or follow file history
+and blame. Export any commit, branch or tag as a zip.
+
+### Working copy and branches
+
+- Separate folder trees show staged and unstaged changes. Stage or unstage
+  files, hunks or individual lines. On Mac, ⌘⌫ confirms a discard. Return leaves it unconfirmed.
+- Use a file’s menu to ignore, stop tracking, rename, trash or restore it.
+- Compare the working tree, index and `HEAD` across all files. Adjust diff
+  context and whitespace handling, or resolve conflicts.
+- Commit or amend using templates and recent messages. Stash changes or
+  take a snapshot to leave them in place. Create a branch from a stash.
+- Pick a revision by name or type it to merge, rebase, cherry-pick, revert
+  or reset. Create, rename and delete branches and tags.
+- Add, initialize, fetch, synchronize, move or remove submodules. Update
+  recursively, change a URL or check out a revision inside a submodule.
+  Diffs list the commits a submodule update brings in.
+- Add a worktree for an existing branch, a new branch or a commit. Lock,
+  move, remove or prune worktrees. Open any worktree or submodule as a repository.
+
+### Remotes
+
+Fetch, pull and push report progress. Pull supports merge, rebase and
+fast-forward only, with optional stashing around the pull. Sync pulls then
+pushes. Push any commit to any remote and branch name. Prune without
+fetching, publish or delete tags and remote branches, or open a remote,
+branch or commit on the host’s website to start a pull request.
+
+Wye stores access tokens and SSH keys in the Keychain. For `ssh://` and
+`user@host:path` remotes, generate Ed25519, ECDSA or RSA keys in Wye or
+import an OpenSSH key file. Wye shows unknown or changed host keys before
+connecting. With compatible servers it uses hybrid ML-KEM-768 and X25519
+key exchange.
+
+### Repository list
+
+Press ⇧⌘R to return to the list. Expand a row to inspect changed files,
+unpushed commits, incoming commits on any tracked branch, failed checks
+on active branches and pull requests awaiting review. Pull All (⌥⇧⌘P)
+updates every repository and reports failures.
+
+### Drag and drop
+
+| Drag | Destination | Result |
+| --- | --- | --- |
+| Commit | Branch | Cherry-pick |
+| Commit | Branches or Tags heading | Create a branch or tag |
+| Commit | Outside the window | Export a patch |
+| Files from the working copy or a commit | Outside the window | Export files |
+| Patch or other files | Working copy | Apply the patch or add files |
+| Repository address | Repository list | Clone |
+
+### System integration
+
+Siri and Shortcuts support pull, push, fetch, commit, check out, stash and
+pull all. Wye provides widgets with Fetch and Pull buttons, Lock Screen
+widgets, a Fetch All control and notifications with a pull action.
+On iOS, transfers continue in the background with progress on the Lock Screen.
+On Mac, enable the menu bar item and Finder badges in Settings.
 
 ## Layout
 
@@ -119,12 +128,12 @@ minute.
 | `Vendor/Clibgit2/` | The build configuration and module map that let Swift Package Manager compile libgit2, and the C half of the SSH transport. |
 | `Vendor/ThirdPartyLicenses/` | The licence texts of the Swift packages the app links, copied into the app. |
 
-Platform differences are kept to one file,
+Keep platform differences in
 `Sources/WyeUI/Support/Platform.swift`.
 
 ## Licenses
 
-Wye is licensed under the Apache License 2.0; see [LICENSE](../LICENSE).
+Wye is licensed under the Apache License 2.0. See [LICENSE](../LICENSE).
 
 libgit2 is licensed under the GNU GPL version 2 with a linking exception that
 permits linking it into programs under other licenses. It is included as a
@@ -133,5 +142,5 @@ submodule, not copied into this repository, and is used unmodified. See
 
 SwiftNIO, SwiftNIO SSH, SwiftNIO Transport Services, Swift Crypto, Swift
 Atomics and Swift Collections are Swift packages under the Apache License
-2.0, fetched by Swift Package Manager; their licences are in
+2.0. Swift Package Manager fetches them. Their licenses are in
 `Vendor/ThirdPartyLicenses/`.
