@@ -43,6 +43,7 @@ input or confirmation.
 | Pull every repository | Done. Pull All, a few at a time, with a report that lists what failed or stopped on conflicts first. |
 | Find repositories by scanning folders on disk | Done. A watched folder lists every repository in it and follows as they come and go. |
 | Create a new empty repository | Done. New Repository… (⌃⌘N), with an optional README and .gitignore. |
+| Initialize a repository in an existing folder | Done. Adding, dropping or opening a folder that is not a repository asks whether to create one there. Its files stay as they are, uncommitted. |
 | Publish a local repository to a hosting service | Done. Publish to a signed-in service from the Working Copy row's menu when there is no remote. |
 | Hosting accounts: browse and clone your repositories on a service | Done. Clone from Account… in the clone sheet, for GitHub, GitLab, Bitbucket and Gitea/Forgejo. |
 | Repository description | Missing |

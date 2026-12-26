@@ -365,10 +365,7 @@ extension WindowActions {
         }
         let folders = urls.filter(\.isFileURL)
         if !folders.isEmpty {
-            let added = add(folders, to: library, opening: group == nil)
-            if group != nil {
-                library.move(added.map(\.id), to: group)
-            }
+            add(folders, to: library, opening: group == nil, group: group)
         }
         // A link dragged from a browser or a message: the clone sheet,
         // filled in, for the user to say where it goes.

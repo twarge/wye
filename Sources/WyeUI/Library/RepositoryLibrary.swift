@@ -61,11 +61,13 @@ final class RepositoryAccess {
 }
 
 enum LibraryError: LocalizedError {
-    case notARepository(URL)
+    /// `isFolder` when it is a folder all the same: one a repository could
+    /// be created in (`NewRepositoryOffer`).
+    case notARepository(URL, isFolder: Bool)
 
     var errorDescription: String? {
         switch self {
-        case .notARepository(let url):
+        case .notARepository(let url, _):
             "“\(url.lastPathComponent)” is not a git repository. Choose the folder that contains its .git folder."
         }
     }
@@ -120,7 +122,10 @@ final class RepositoryLibrary {
             if isScoped { url.stopAccessingSecurityScopedResource() }
         }
         let url = url.standardizedFileURL
-        guard Repository.exists(at: url) else { throw LibraryError.notARepository(url) }
+        guard Repository.exists(at: url) else {
+            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            throw LibraryError.notARepository(url, isFolder: isFolder)
+        }
         // One that has just arrived in a watched folder is listed through
         // that folder, not a second time by itself.
         syncWatchedFolders()
@@ -139,6 +144,25 @@ final class RepositoryLibrary {
         bookmarks.append(bookmark)
         sortAndSave()
         return bookmark
+    }
+
+    /// Makes a repository of a folder that holds none, on the branch new
+    /// repositories start on, and adds it. The folder's files are left as
+    /// they are, uncommitted.
+    func createRepository(in folder: URL) async throws -> RepositoryBookmark {
+        let isScoped = folder.startAccessingSecurityScopedResource()
+        defer {
+            if isScoped { folder.stopAccessingSecurityScopedResource() }
+        }
+        let url = folder.standardizedFileURL
+        // One made there by something else since the question was asked is
+        // the repository wanted.
+        if !Repository.exists(at: url) {
+            _ = try await Repository.create(
+                at: url, options: NewRepositoryOptions(initialBranch: NewRepositoryPreferences.defaultBranch)
+            )
+        }
+        return try add(folder)
     }
 
     /// Forgets a repository, and the submodules and worktrees listed

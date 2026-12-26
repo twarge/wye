@@ -42,7 +42,8 @@ whose content changed.
 
 ### Navigation and history
 
-Open a local folder or clone over HTTPS or SSH. Wye refreshes when other
+Open a local folder or clone over HTTPS or SSH. Wye offers to create a
+repository in a folder that has none. Wye refreshes when other
 tools change the repository. Group, search and sort repositories in the list.
 Quick open (⇧⌘O) finds repositories, branches and tags. The full menu bar
 and shortcuts also work on iPad. On macOS, ⌘T opens a tab.

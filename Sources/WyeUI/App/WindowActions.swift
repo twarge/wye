@@ -17,6 +17,9 @@ final class WindowActions {
     var isPullingAll = false
     /// The address the clone sheet starts with, from a `wye://clone` link.
     var cloneAddress = ""
+    /// Folders handed to the window that hold no repository, while it asks
+    /// whether to create one in each.
+    var newRepositoryOffer: NewRepositoryOffer?
     /// Quick open on screen, and what it is choosing for.
     var quickOpen: QuickOpenPurpose?
     /// What went wrong in the window apart from its repository.
@@ -34,23 +37,62 @@ final class WindowActions {
     fileprivate var chosen: (item: QuickOpenItem, purpose: QuickOpenPurpose, inNewTab: Bool)?
 
     /// Adds the picked folders, opening the repository when there is just
-    /// one, unless told not to. Returns the repositories added before any
-    /// folder failed.
+    /// one, unless told not to, and putting them in `group` when they were
+    /// dropped on one. A folder that holds no repository is not a failure:
+    /// the window asks whether to create one in it. Returns the
+    /// repositories added before any folder failed.
     @discardableResult
-    func add(_ urls: [URL], to library: RepositoryLibrary, opening: Bool = true) -> [RepositoryBookmark] {
+    func add(
+        _ urls: [URL], to library: RepositoryLibrary, opening: Bool = true, group: RepositoryGroup.ID? = nil
+    ) -> [RepositoryBookmark] {
         var added: [RepositoryBookmark] = []
+        var plain: [URL] = []
         do {
             // Only folders: a dragged row of the list itself is not one to add.
             for url in urls where url.isFileURL {
-                added.append(try library.add(url))
+                do {
+                    added.append(try library.add(url))
+                } catch LibraryError.notARepository(_, isFolder: true) {
+                    // As it was handed over, with the permission it came with.
+                    plain.append(url)
+                }
             }
         } catch {
             notices.post(error, during: "Add Repository")
         }
-        if opening, urls.count == 1, let bookmark = added.first {
+        if group != nil {
+            library.move(added.map(\.id), to: group)
+        }
+        let opens = opening && urls.count == 1
+        if opens, let bookmark = added.first {
             open(bookmark)
         }
+        if !plain.isEmpty {
+            newRepositoryOffer = NewRepositoryOffer(folders: plain, opens: opens, group: group)
+        }
         return added
+    }
+
+    /// Creates a repository in each folder of an offer the user took up,
+    /// then lists and opens them as `add` would have, had they held one.
+    func create(_ offer: NewRepositoryOffer, in library: RepositoryLibrary) async {
+        var created: [RepositoryBookmark] = []
+        for folder in offer.folders {
+            let entry = ActivityLog.shared.begin("Create Repository", repository: folder.lastPathComponent)
+            do {
+                created.append(try await library.createRepository(in: folder))
+                ActivityLog.shared.finish(entry, error: nil)
+            } catch {
+                ActivityLog.shared.finish(entry, error: error)
+                notices.post(error, during: "Create Repository")
+            }
+        }
+        if offer.group != nil {
+            library.move(created.map(\.id), to: offer.group)
+        }
+        if offer.opens, let bookmark = created.first {
+            open(bookmark)
+        }
     }
 }
 
@@ -94,6 +136,27 @@ private struct WindowActionsPresenter: ViewModifier {
                             .onAppear { pullAll.start(library.listedBookmarks) }
                     }
                 ListTransferPresenter(transfers: actions.transfers, notices: actions.notices)
+                // An alert, not a confirmation dialog: the question comes of
+                // a folder picked, dropped or opened from elsewhere, with no
+                // control in the window for iOS to hang a dialog on.
+                Color.clear
+                    .alert(
+                        actions.newRepositoryOffer?.title ?? "",
+                        isPresented: Binding {
+                            actions.newRepositoryOffer != nil
+                        } set: {
+                            if !$0 { actions.newRepositoryOffer = nil }
+                        },
+                        presenting: actions.newRepositoryOffer
+                    ) { offer in
+                        Button(offer.button) {
+                            Task { await actions.create(offer, in: library) }
+                        }
+                        .keyboardShortcut(.defaultAction)
+                        Button("Cancel", role: .cancel) {}
+                    } message: { offer in
+                        Text(offer.message)
+                    }
             }
             .fileImporter(isPresented: $actions.isAddingRepository, allowedContentTypes: [.folder]) { result in
                 switch result {

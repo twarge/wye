@@ -202,6 +202,8 @@ struct RootView: View {
             do {
                 let bookmark = try library.add(url)
                 open(bookmark, restoring: ScreenshotMode.savedWindow(for: bookmark))
+            } catch LibraryError.notARepository(_, isFolder: true) {
+                actions.newRepositoryOffer = NewRepositoryOffer(folders: [url])
             } catch {
                 actions.notices.post(error, during: "Add Repository")
             }
