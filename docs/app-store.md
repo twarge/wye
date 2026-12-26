@@ -105,10 +105,12 @@ The simulator needs no profile. CI sets `CODE_SIGNING_ALLOWED=NO`.
 Siri, Shortcuts and Spotlight need no setup: the App Intents (Pull, Fetch,
 Push, Open, Get Status, Commit, Check Out, Stash for a repository, and
 Fetch All, Pull All, Find Unpushed, Clone) are in WyeUI and reach the app's
-`Metadata.appintents` through `AppIntentsPackage`, with the App Shortcuts
-phrases ("Pull Horizontal in Wye"). The intents behind the widgets' buttons
-and the control are in WyeShared, which the app and the widget extension
-both take in the same way.
+`Metadata.appintents` because WyeUI is linked statically into the app, with
+the App Shortcuts phrases ("Pull Horizontal in Wye"). The intents behind the
+widgets' buttons and the control are in WyeShared, which the widget
+extension links statically too. The app, which reaches WyeShared only
+through WyeUI, also names `WyeSharedIntentsPackage` in an
+`AppIntentsPackage`.
 
 Background work on iOS needs only what `App/Info-iOS.plist` already has:
 `com.twarge.app.wye.transfer.*` under `BGTaskSchedulerPermittedIdentifiers`

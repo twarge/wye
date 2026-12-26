@@ -77,7 +77,9 @@ public enum WidgetActions {
     }
 }
 
-/// Lets the app and the widget extension take in these intents' metadata.
+/// Lets the app name these intents for its own metadata. The extensions
+/// need no such entry: each links WyeShared statically itself, so the build
+/// already includes them.
 public struct WyeSharedIntentsPackage: AppIntentsPackage {}
 
 // On iOS the intents are Live Activity intents, which is what has the

@@ -3,9 +3,6 @@ import CoreSpotlight
 import Foundation
 import Observation
 
-/// Lets an app that links WyeUI take in its intents' metadata.
-public struct WyeUIIntentsPackage: AppIntentsPackage {}
-
 /// Keeps what Siri and Spotlight know about the repository list current.
 @MainActor
 public enum IntentsSupport {
